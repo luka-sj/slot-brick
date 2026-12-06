@@ -15,6 +15,8 @@ mod gl;
 mod grade;
 #[cfg(target_os = "macos")]
 mod headless;
+#[cfg(all(target_os = "linux", feature = "host"))]
+mod headless_egl;
 #[cfg(feature = "host")]
 mod host;
 #[cfg(unix)]
@@ -45,6 +47,8 @@ pub use grade::{
 };
 #[cfg(target_os = "macos")]
 pub use headless::HeadlessSurface;
+#[cfg(all(target_os = "linux", feature = "host"))]
+pub use headless_egl::HeadlessSurface;
 #[cfg(feature = "host")]
 pub use host::HostSurface;
 #[cfg(unix)]
