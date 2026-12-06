@@ -24,9 +24,9 @@ shelf out for a 1024×768 screen, so the Brick uses that layout as it is.
 | Part | State |
 |------|-------|
 | Builds for the Brick (`task build:brick`) | Working |
-| Shelf and menus at 1024×768 | Draws in the desktop tests; first run on the Brick next |
-| Buttons | In progress |
-| Battery, brightness, rumble, power off | In progress |
+| Shelf and menus at 1024×768 | Working on the Brick |
+| Buttons | Built; checking each button next |
+| Battery, brightness, rumble, power off | Built; the battery reading works on the Brick |
 | Sleep, Wi-Fi, LEDs | Not started |
 | How to install it | Not decided yet |
 
