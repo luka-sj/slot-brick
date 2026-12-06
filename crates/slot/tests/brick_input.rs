@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use slot::input::{Buttons, Pins, BRICK_PINS};
+use slot::input::{pin_changes, Buttons, Pins, BRICK_PINS};
 use slot_input::{Btn, RawEvent};
 
 struct Fake([u32; 8]);
@@ -108,4 +108,18 @@ fn every_pin_is_a_distinct_button_inside_the_page() {
         let bank = (pin / 32) as usize;
         assert!(bank * 0x24 + 0x10 + 4 <= 4096, "pin {pin}");
     }
+}
+
+#[test]
+fn pin_changes_names_every_pin_that_moved() {
+    let before = [u32::MAX; 8];
+    let mut after = before;
+    after[7] &= !(1 << 19);
+    after[1] &= !(1 << 2);
+    assert_eq!(
+        pin_changes(&before, &after),
+        vec![(34, false), (243, false)]
+    );
+    assert_eq!(pin_changes(&after, &before), vec![(34, true), (243, true)]);
+    assert!(pin_changes(&before, &before).is_empty());
 }

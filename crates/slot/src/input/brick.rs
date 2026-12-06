@@ -9,6 +9,7 @@ const PIO_BASE: libc::off_t = 0x0300_B000;
 const MAP_LEN: usize = 4096;
 const BANK_STRIDE: usize = 0x24;
 const DATA: usize = 0x10;
+const SURVEY_BANKS: usize = 8;
 
 pub const BRICK_PINS: [(u32, Btn); 17] = [
     (113, Btn::Up),
@@ -112,12 +113,24 @@ impl Buttons {
     }
 }
 
+pub fn pin_changes(before: &[u32], after: &[u32]) -> Vec<(u32, bool)> {
+    let mut out = Vec::new();
+    for (bank, (was, now)) in before.iter().zip(after).enumerate() {
+        let changed = was ^ now;
+        for bit in (0..32).filter(|bit| changed >> bit & 1 == 1) {
+            out.push((bank as u32 * 32 + bit, now >> bit & 1 == 1));
+        }
+    }
+    out
+}
+
 pub struct BrickInput {
     device: DeviceInput,
     pins: Option<PinMap>,
     buttons: Buttons,
     held: Vec<Btn>,
     trace: bool,
+    survey: Option<[u32; SURVEY_BANKS]>,
 }
 
 impl BrickInput {
@@ -132,6 +145,7 @@ impl BrickInput {
             buttons: Buttons::default(),
             held,
             trace: super::trace::enabled(),
+            survey: None,
         }
     }
 
@@ -160,6 +174,16 @@ impl InputSource for BrickInput {
             out.extend(self.buttons.step(pins));
         }
         if self.trace {
+            if let Some(pins) = &self.pins {
+                let banks: [u32; SURVEY_BANKS] = std::array::from_fn(|bank| pins.data(bank));
+                if let Some(before) = &self.survey {
+                    for (pin, high) in pin_changes(before, &banks) {
+                        let level = if high { "high" } else { "low" };
+                        eprintln!("slot: brick pin {pin} {level} at {now} ms");
+                    }
+                }
+                self.survey = Some(banks);
+            }
             for event in &out {
                 eprintln!("slot: brick input {event:?} at {now} ms");
             }

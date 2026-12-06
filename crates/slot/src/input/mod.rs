@@ -16,7 +16,7 @@ pub mod trace;
 
 pub use bind::{btn_device, device_btn};
 #[cfg(feature = "brick")]
-pub use brick::{BrickInput, Buttons, PinMap, Pins, BRICK_PINS};
+pub use brick::{pin_changes, BrickInput, Buttons, PinMap, Pins, BRICK_PINS};
 pub use device::DeviceInput;
 #[cfg(feature = "host")]
 pub use host::HostInput;
