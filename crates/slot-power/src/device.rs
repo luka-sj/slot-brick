@@ -157,6 +157,7 @@ impl DevicePlatform {
                 .is_some_and(|n| n.to_string_lossy().contains("charging"));
             !charging && (d.join("multi_intensity").is_file() || d.join("brightness").is_file())
         })
+        .filter(|_| !cfg!(feature = "brick"))
         .map(|dir| {
             if dir.join("multi_intensity").is_file() {
                 Led::Multi(dir)
@@ -649,6 +650,10 @@ impl Platform for DevicePlatform {
     }
 
     fn repair_card(&mut self) -> ! {
+        if cfg!(feature = "brick") {
+            eprintln!("slot: card repair is off on the Brick");
+            std::process::exit(0);
+        }
         let mount = fs::read_to_string("/proc/mounts")
             .ok()
             .and_then(|m| card_mount_in(&m, &self.root));

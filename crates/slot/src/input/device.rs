@@ -96,7 +96,7 @@ impl DeviceInput {
 const POLL_MS: u32 = 10;
 
 fn quicken_poll(sys: &Path, node: &Path) {
-    let Some(name) = node.file_name() else {
+    let Some(name) = node.file_name().filter(|_| !cfg!(feature = "brick")) else {
         return;
     };
     let attr = sys.join(name).join("device/poll");

@@ -14,6 +14,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let first = args.next();
     if first.as_deref() == Some("--install-bootlogo") {
+        if cfg!(feature = "brick") {
+            eprintln!("slot: the boot logo is not installed on the Brick");
+            std::process::exit(2);
+        }
         let Some(card) = std::env::var_os("SLOT_ROOT") else {
             eprintln!("slot: --install-bootlogo needs SLOT_ROOT");
             std::process::exit(2);
@@ -31,7 +35,7 @@ fn main() {
         slot::root::ensure(std::path::Path::new(&dir));
         return;
     }
-    #[cfg(all(feature = "device", not(feature = "nds")))]
+    #[cfg(all(feature = "device", not(feature = "nds"), not(feature = "brick")))]
     if let Some(mode) = std::env::var_os("SLOT_BLE_PROBE") {
         slot::ble::probe(&mode.to_string_lossy());
         return;

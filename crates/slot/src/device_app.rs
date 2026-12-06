@@ -3,12 +3,17 @@ use std::time::{Duration, Instant};
 
 use slot::app::BottomSource;
 use slot::frontend::Frontend;
+#[cfg(not(feature = "brick"))]
 use slot::input::DeviceInput;
 use slot::pacer::Pacer;
 use slot::panel_turn::{panel_turn, PanelTurn};
 use slot::screen::Screen;
 use slot_gfx::{Compositor, DsPass, DsScreen, FbdevSurface, KmsSurface, Surface};
-use slot_power::{trace_first_frame, DevicePlatform};
+use slot_power::trace_first_frame;
+#[cfg(not(feature = "brick"))]
+use slot_power::DevicePlatform;
+#[cfg(feature = "brick")]
+use {slot::input::BrickInput as DeviceInput, slot_power::BrickPlatform as DevicePlatform};
 
 const CARD: &str = "/mnt/sdcard";
 
@@ -29,6 +34,8 @@ pub fn run() {
     let root = std::env::var_os("SLOT_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(CARD));
+    #[cfg(feature = "brick")]
+    slot::brick::wait_for_gpu();
     let opened: Result<Box<dyn Surface>, _> = match slot::baseos::var("BASEOS_PLATFORM").as_deref()
     {
         Some("rk3568") => KmsSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
@@ -102,6 +109,7 @@ pub fn run() {
     let _ = std::thread::Builder::new()
         .name("slot-bootlogo".into())
         .spawn(move || {
+            #[cfg(not(feature = "brick"))]
             slot::bootlogo::refresh(&card);
             slot::root::sweep_temps(&card);
         });

@@ -1627,9 +1627,14 @@ impl Frontend {
     }
 }
 
-#[cfg(feature = "device")]
+#[cfg(all(feature = "device", not(feature = "brick")))]
 fn wifi_worker(root: &std::path::Path) -> crate::wifi::Wifi {
     crate::wifi::sp::device_wifi(root)
+}
+
+#[cfg(feature = "brick")]
+fn wifi_worker(_root: &std::path::Path) -> crate::wifi::Wifi {
+    crate::wifi::Wifi::spawn(Box::new(crate::wifi::Fake::new(vec![], &[])))
 }
 
 #[cfg(not(feature = "device"))]

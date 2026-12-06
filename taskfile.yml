@@ -72,6 +72,23 @@ tasks:
         cargo nextest run --workspace --features slot/romm,slot/nds --no-fail-fast
         -E '(kind(lib) & (package(slot) | package(slot-ui) | package(slot-store))) | {{.NDS_TESTS}}'
 
+  test:brick:
+    desc: >-
+      Run the TrimUI Brick build's tests: every test file that mentions the brick feature, and slot's
+      unit tests, built with brick on
+    env:
+      SLOT_SILENT: '1'
+    vars:
+      BRICK_TESTS:
+        sh: >-
+          git grep -l 'feature = "brick"' -- 'crates/*/tests/*.rs'
+          | sed -E 's#crates/([^/]+)/tests/(.+)\.rs#(package(\1) \& binary(\2))#'
+          | paste -sd'|' -
+    cmds:
+      - >-
+        cargo nextest run --workspace --features slot/brick --no-fail-fast
+        -E '(kind(lib) & package(slot)) | {{.BRICK_TESTS}}'
+
   test:one:
     desc: Run tests matching FILTER, eg task test:one FILTER=gesture
     requires:
@@ -112,6 +129,11 @@ tasks:
       - cargo clippy --keep-going --workspace --all-targets --features slot/nds -- -D warnings
       - cargo clippy --keep-going -p slot --no-default-features --features device,nds -- -D warnings
 
+  lint:brick:
+    desc: Clippy the TrimUI Brick build, which the other lints never compile
+    cmds:
+      - cargo clippy --keep-going -p slot --no-default-features --features brick -- -D warnings
+
   tag:
     desc: >-
       Run lint, lint:device, lint:nds, test and test:card on HEAD in a clean worktree, then tag HEAD as VERSION,
@@ -142,6 +164,7 @@ tasks:
       - task: lint
       - task: lint:device
       - task: lint:nds
+      - task: lint:brick
       - task: test
       - task: test:card
 
@@ -562,6 +585,17 @@ tasks:
       - cp target-device/device/slot target-device/device-ds/slot
       - file target-device/device-ds/slot | grep -q aarch64
       - 'echo "built target-device/device-ds/slot"'
+
+  build:brick:
+    desc: >-
+      Build for the TrimUI Brick with zig and cargo-zigbuild, linked against glibc 2.25 so it runs on
+      Slot OS and on TrimUI's firmware, into target-brick/aarch64-unknown-linux-gnu/device/slot
+    cmds:
+      - >-
+        cargo zigbuild --profile device --target-dir target-brick -p slot --no-default-features
+        --features brick --target aarch64-unknown-linux-gnu.2.25
+      - file target-brick/aarch64-unknown-linux-gnu/device/slot | grep -q aarch64
+      - 'echo "built target-brick/aarch64-unknown-linux-gnu/device/slot"'
 
   bench:device:
     desc: Build core_bench, slot-retro's headless core benchmark, for the H700. It never ships

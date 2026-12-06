@@ -1,0 +1,221 @@
+use crate::{Battery, Charge, DevicePlatform, LedState, Platform, RepairResult};
+use std::fs::{self, File, OpenOptions};
+use std::os::raw::{c_int, c_ulong};
+use std::os::unix::io::AsRawFd;
+use std::path::{Path, PathBuf};
+
+const SYSFS: &str = "/sys";
+
+const DISP: &str = "/dev/disp";
+
+const DISP_LCD_SET_BRIGHTNESS: c_ulong = 0x102;
+
+const BATTERY: &str = "class/power_supply/axp2202-battery/capacity";
+
+const USB: &str = "class/power_supply/axp2202-usb/online";
+
+const RUMBLE_GPIO: &str = "class/gpio/gpio227";
+
+const GPIO_EXPORT: &str = "class/gpio/export";
+
+const TOP_STEP: u32 = 10;
+
+const MIN_LEVEL: u32 = 10;
+
+const MAX_LEVEL: u32 = 255;
+
+const POWEROFF_CODE: i32 = 64;
+
+extern "C" {
+    fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
+}
+
+pub fn backlight_level(step: u8) -> u32 {
+    let step = u32::from(step).min(TOP_STEP);
+    if step == 0 {
+        return 0;
+    }
+    MIN_LEVEL + (step - 1) * (MAX_LEVEL - MIN_LEVEL) / (TOP_STEP - 1)
+}
+
+pub struct BrickPlatform {
+    inner: DevicePlatform,
+    sysfs: PathBuf,
+    disp: PathBuf,
+    panel: Option<File>,
+    rumbling: bool,
+    backlight_failed: bool,
+    rumble_failed: bool,
+}
+
+impl BrickPlatform {
+    pub fn new(root: PathBuf) -> Self {
+        Self::at(root, Path::new(SYSFS), Path::new(DISP))
+    }
+
+    pub fn at(root: PathBuf, sysfs: &Path, disp: &Path) -> Self {
+        BrickPlatform {
+            inner: DevicePlatform::probe(sysfs, root),
+            sysfs: sysfs.to_path_buf(),
+            disp: disp.to_path_buf(),
+            panel: None,
+            rumbling: false,
+            backlight_failed: false,
+            rumble_failed: false,
+        }
+    }
+
+    pub fn trace_boot(&self) {
+        self.inner.trace_boot();
+    }
+
+    pub fn report(&self) -> String {
+        let battery = match self.battery() {
+            Some(b) => format!("battery {}%", b.percent),
+            None => "no battery".to_string(),
+        };
+        format!("brick backlight {}, {battery}", self.disp.display())
+    }
+
+    fn read(&self, file: &str) -> Option<u32> {
+        fs::read_to_string(self.sysfs.join(file))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
+    }
+
+    fn panel(&mut self) -> Option<&File> {
+        if self.panel.is_none() {
+            match OpenOptions::new().read(true).write(true).open(&self.disp) {
+                Ok(file) => self.panel = Some(file),
+                Err(e) => self.fail_backlight(format!("{}: {e}", self.disp.display())),
+            }
+        }
+        self.panel.as_ref()
+    }
+
+    fn fail_backlight(&mut self, what: String) {
+        if !self.backlight_failed {
+            eprintln!("slot: brightness {what}");
+            self.backlight_failed = true;
+        }
+    }
+
+    fn write_rumble(&self, on: bool) -> std::io::Result<()> {
+        let gpio = self.sysfs.join(RUMBLE_GPIO);
+        let direction = gpio.join("direction");
+        if fs::read_to_string(&direction).map_or(true, |d| d.trim() != "out") {
+            if !gpio.exists() {
+                fs::write(self.sysfs.join(GPIO_EXPORT), "227")?;
+            }
+            fs::write(&direction, "out")?;
+        }
+        fs::write(gpio.join("value"), if on { "1" } else { "0" })
+    }
+
+    fn finish(&mut self, code: i32) -> ! {
+        self.set_rumble(0);
+        let _ = std::process::Command::new("sync").status();
+        std::process::exit(code)
+    }
+}
+
+impl Platform for BrickPlatform {
+    fn set_backlight(&mut self, step: u8) {
+        let args: [c_ulong; 4] = [0, c_ulong::from(backlight_level(step)), 0, 0];
+        let Some(panel) = self.panel() else {
+            return;
+        };
+        let result = unsafe { ioctl(panel.as_raw_fd(), DISP_LCD_SET_BRIGHTNESS, args.as_ptr()) };
+        if result < 0 {
+            self.fail_backlight(std::io::Error::last_os_error().to_string());
+        }
+    }
+
+    fn battery(&self) -> Option<Battery> {
+        let percent = self.read(BATTERY)?;
+        Some(Battery {
+            percent: percent.min(100) as u8,
+            charge: self.charge(),
+        })
+    }
+
+    fn charge(&self) -> Charge {
+        match self.read(USB) {
+            Some(1) if self.read(BATTERY) == Some(100) => Charge::Full,
+            Some(1) => Charge::Charging,
+            Some(0) => Charge::Discharging,
+            _ => Charge::Unknown,
+        }
+    }
+
+    fn set_led(&mut self, _state: LedState) {}
+
+    fn poweroff(&mut self) -> ! {
+        if std::env::var_os("SLOT_OS").is_some() {
+            self.finish(POWEROFF_CODE);
+        }
+        self.inner.poweroff()
+    }
+
+    fn restart(&mut self) -> ! {
+        if std::env::var_os("SLOT_OS").is_some() {
+            self.finish(0);
+        }
+        self.inner.restart()
+    }
+
+    fn root(&self) -> &Path {
+        self.inner.root()
+    }
+
+    fn now(&self) -> i64 {
+        self.inner.now()
+    }
+
+    fn set_clock(&mut self, secs: i64) {
+        self.inner.set_clock(secs);
+    }
+
+    fn set_rumble(&mut self, strength: u16) {
+        let on = strength > 0;
+        if on == self.rumbling {
+            return;
+        }
+        match self.write_rumble(on) {
+            Ok(()) => self.rumbling = on,
+            Err(e) if !self.rumble_failed => {
+                eprintln!("slot: rumble {e}");
+                self.rumble_failed = true;
+            }
+            Err(_) => {}
+        }
+    }
+
+    fn sleep(&mut self) {}
+
+    fn headphones(&self) -> bool {
+        self.inner.headphones()
+    }
+
+    fn card_read_only(&self) -> bool {
+        self.inner.card_read_only()
+    }
+
+    fn card_log(&self) -> Option<PathBuf> {
+        self.inner.card_log()
+    }
+
+    fn card_kernel_lines(&self) -> Vec<String> {
+        self.inner.card_kernel_lines()
+    }
+
+    fn repair_card(&mut self) -> ! {
+        self.restart()
+    }
+
+    fn take_repair_result(&mut self) -> Option<RepairResult> {
+        self.inner.take_repair_result()
+    }
+}

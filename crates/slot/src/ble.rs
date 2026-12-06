@@ -42,7 +42,10 @@ pub fn cmd(ogf: u8, ocf: u16, params: &[u8]) -> Vec<u8> {
     out
 }
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Report {
     kind: u8,
@@ -86,25 +89,40 @@ fn parse(event: &[u8]) -> Vec<Report> {
     out
 }
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 const ADV_IND: u8 = 0x00;
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 const SCAN_RSP: u8 = 0x04;
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 struct Seen {
     advert: Advert,
     first: f64,
 }
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 #[derive(Default)]
 struct Joiner {
     seen: HashMap<[u8; 6], Seen>,
     names: HashMap<[u8; 6], String>,
 }
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 fn addr_text(addr: &[u8; 6]) -> String {
     addr.iter()
         .rev()
@@ -113,7 +131,10 @@ fn addr_text(addr: &[u8; 6]) -> String {
         .join(":")
 }
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 impl Joiner {
     fn clear(&mut self) {
         self.seen.clear();
@@ -184,10 +205,16 @@ pub fn reports(event: &[u8]) -> Vec<(Vec<u8>, i8)> {
     parse(event).into_iter().map(|r| (r.data, r.rssi)).collect()
 }
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 const RETRY_MS: Millis = 10_000;
 
-#[cfg_attr(not(all(feature = "device", not(feature = "nds"))), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))),
+    allow(dead_code)
+)]
 fn retry_in(asked: &BleWant, failed_at: Option<Millis>, now: Millis) -> Option<Millis> {
     if *asked == BleWant::Off {
         return None;
@@ -264,15 +291,15 @@ impl FakeBleRemote {
     }
 }
 
-#[cfg(not(all(feature = "device", not(feature = "nds"))))]
+#[cfg(not(all(feature = "device", not(feature = "nds"), not(feature = "brick"))))]
 pub fn ble() -> Box<dyn Ble> {
     Box::new(NoBle)
 }
 
-#[cfg(all(feature = "device", not(feature = "nds")))]
+#[cfg(all(feature = "device", not(feature = "nds"), not(feature = "brick")))]
 pub use device::{ble, probe};
 
-#[cfg(all(feature = "device", not(feature = "nds")))]
+#[cfg(all(feature = "device", not(feature = "nds"), not(feature = "brick")))]
 mod device {
     use std::collections::VecDeque;
     use std::io;

@@ -1,0 +1,162 @@
+use std::path::Path;
+
+use slot_input::{Btn, InputSource, Millis, RawEvent};
+
+use super::evdev::Keymap;
+use super::DeviceInput;
+
+const PIO_BASE: libc::off_t = 0x0300_B000;
+const MAP_LEN: usize = 4096;
+const BANK_STRIDE: usize = 0x24;
+const DATA: usize = 0x10;
+
+pub const BRICK_PINS: [(u32, Btn); 17] = [
+    (113, Btn::Up),
+    (110, Btn::Down),
+    (111, Btn::Left),
+    (112, Btn::Right),
+    (108, Btn::A),
+    (109, Btn::B),
+    (114, Btn::X),
+    (115, Btn::Y),
+    (36, Btn::L1),
+    (241, Btn::R1),
+    (34, Btn::L2),
+    (37, Btn::R2),
+    (239, Btn::Select),
+    (240, Btn::Start),
+    (238, Btn::Menu),
+    (116, Btn::VolDown),
+    (117, Btn::VolUp),
+];
+
+pub trait Pins {
+    fn data(&self, bank: usize) -> u32;
+}
+
+pub struct PinMap {
+    base: *const u8,
+}
+
+impl PinMap {
+    pub fn open() -> Result<Self, String> {
+        let fd = unsafe { libc::open(c"/dev/mem".as_ptr(), libc::O_RDONLY | libc::O_SYNC) };
+        if fd < 0 {
+            return Err(format!("/dev/mem: {}", std::io::Error::last_os_error()));
+        }
+        let map = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                MAP_LEN,
+                libc::PROT_READ,
+                libc::MAP_SHARED,
+                fd,
+                PIO_BASE,
+            )
+        };
+        let err = std::io::Error::last_os_error();
+        unsafe { libc::close(fd) };
+        if map == libc::MAP_FAILED {
+            return Err(format!("mmap: {err}"));
+        }
+        Ok(Self { base: map.cast() })
+    }
+}
+
+impl Pins for PinMap {
+    fn data(&self, bank: usize) -> u32 {
+        let reg = self.base.wrapping_add(bank * BANK_STRIDE + DATA);
+        unsafe { std::ptr::read_volatile(reg.cast::<u32>()) }
+    }
+}
+
+impl Drop for PinMap {
+    fn drop(&mut self) {
+        unsafe { libc::munmap(self.base.cast_mut().cast(), MAP_LEN) };
+    }
+}
+
+#[derive(Default)]
+pub struct Buttons {
+    held: [bool; BRICK_PINS.len()],
+}
+
+impl Buttons {
+    pub fn step(&mut self, pins: &impl Pins) -> Vec<RawEvent> {
+        let mut out = Vec::new();
+        for (held, &(pin, btn)) in self.held.iter_mut().zip(BRICK_PINS.iter()) {
+            let bank = (pin / 32) as usize;
+            let down = pins.data(bank) >> (pin % 32) & 1 == 0;
+            if down == *held {
+                continue;
+            }
+            *held = down;
+            out.push(if down {
+                RawEvent::Down(btn)
+            } else {
+                RawEvent::Up(btn)
+            });
+        }
+        out
+    }
+
+    pub fn held(pins: &impl Pins) -> Vec<Btn> {
+        Buttons::default()
+            .step(pins)
+            .into_iter()
+            .filter_map(|e| match e {
+                RawEvent::Down(btn) => Some(btn),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+pub struct BrickInput {
+    device: DeviceInput,
+    pins: Option<PinMap>,
+    buttons: Buttons,
+    held: Vec<Btn>,
+}
+
+impl BrickInput {
+    pub fn open(keymap: Keymap, root: &Path) -> Self {
+        let pins = PinMap::open()
+            .map_err(|e| eprintln!("slot: brick buttons: {e}"))
+            .ok();
+        let held = pins.as_ref().map(Buttons::held).unwrap_or_default();
+        Self {
+            device: DeviceInput::open(keymap, root),
+            pins,
+            buttons: Buttons::default(),
+            held,
+        }
+    }
+
+    pub fn held_at_open(&self) -> &[Btn] {
+        &self.held
+    }
+
+    pub fn steer_with_stick(&self, on: bool) {
+        self.device.steer_with_stick(on);
+    }
+
+    pub fn touch(&self) -> Option<(u8, u8)> {
+        self.device.touch()
+    }
+}
+
+impl InputSource for BrickInput {
+    fn poll(&mut self, now: Millis) -> Vec<RawEvent> {
+        let mut out: Vec<RawEvent> = self
+            .device
+            .poll(now)
+            .into_iter()
+            .filter(|e| matches!(e, RawEvent::Down(Btn::Power) | RawEvent::Up(Btn::Power)))
+            .collect();
+        if let Some(pins) = &self.pins {
+            out.extend(self.buttons.step(pins));
+        }
+        out
+    }
+}

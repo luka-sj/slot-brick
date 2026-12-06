@@ -5,11 +5,15 @@ macro_rules! eprintln {
     }};
 }
 
+#[cfg(feature = "brick")]
+mod brick;
 mod device;
 mod motor;
 mod power;
 mod sim;
 
+#[cfg(feature = "brick")]
+pub use brick::{backlight_level, BrickPlatform};
 pub use device::{
     card_kernel_lines, card_mount_in, has_bit, motor_change, read_only, read_only_in,
     record_first_frame, rumble_node, stage_repair, take_repair_result, trace_first_frame,
