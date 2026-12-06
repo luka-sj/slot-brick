@@ -117,6 +117,7 @@ pub struct BrickInput {
     pins: Option<PinMap>,
     buttons: Buttons,
     held: Vec<Btn>,
+    trace: bool,
 }
 
 impl BrickInput {
@@ -130,6 +131,7 @@ impl BrickInput {
             pins,
             buttons: Buttons::default(),
             held,
+            trace: super::trace::enabled(),
         }
     }
 
@@ -156,6 +158,11 @@ impl InputSource for BrickInput {
             .collect();
         if let Some(pins) = &self.pins {
             out.extend(self.buttons.step(pins));
+        }
+        if self.trace {
+            for event in &out {
+                eprintln!("slot: brick input {event:?} at {now} ms");
+            }
         }
         out
     }
