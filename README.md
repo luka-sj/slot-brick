@@ -6,6 +6,44 @@
 
 ---
 
+# slot-brick: slot on the TrimUI Brick
+
+> [!IMPORTANT]
+> This is an unofficial fork of [slot](https://github.com/slot-cfw/slot) that ports it to the
+> **TrimUI Brick**. It is a work in progress and not ready to play on yet. Please don't report
+> problems with this fork to the slot project.
+
+**The goal** is the same slot, on the Brick's 4:3 1024×768 screen. Only what the Brick's hardware
+forces changes: the screen, the GPU, the buttons, power and sleep. There are no extra systems or
+features, so it stays a straight port of slot.
+
+**How it's built.** Everything for the Brick sits behind a `brick` build feature, the same way slot
+handles the RG DS+, and new slot releases are merged in as they come out. slot already lays its
+shelf out for a 1024×768 screen, so the Brick uses that layout as it is.
+
+| Part | State |
+|------|-------|
+| Builds for the Brick (`task build:brick`) | Working |
+| Shelf and menus at 1024×768 | Draws in the desktop tests; first run on the Brick next |
+| Buttons | In progress |
+| Battery, brightness, rumble, power off | In progress |
+| Sleep, Wi-Fi, LEDs | Not started |
+| How to install it | Not decided yet |
+
+To build it you need Rust (the version in `rust-toolchain.toml`), [zig](https://ziglang.org) and
+`cargo-zigbuild`, then run `task build:brick`.
+
+**Thanks.** slot is Brandon T. Kowalski's, and its art is Markus's.
+[LordNordyx's Slot-Brick](https://github.com/LordNordyx/Slot-Brick) port and its Slot OS showed how
+the Brick's hardware works, and are the reference for the hardware support here.
+
+**AI disclosure.** Like slot's own frontend, the Brick port is being put together with Claude and
+reviewed by me. This section was drafted by Claude too.
+
+Everything below is slot's own README.
+
+---
+
 # What is slot?
 
 A bespoke, Game Boy-centric frontend for the Anbernic RG SP.
