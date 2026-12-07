@@ -25,17 +25,40 @@ and keeps their screen settings. A release is numbered after the slot release it
 
 ## Installing
 
-slot-brick runs on [Slot OS](https://github.com/LordNordyx/Slot-Brick), LordNordyx's card image
-for the Brick.
+slot-brick runs on Slot OS, the card image from LordNordyx's
+[Slot-Brick](https://github.com/LordNordyx/Slot-Brick). It has been tested on Slot OS v0.50.
+Nothing on the Brick itself is changed: take the card out and it starts its own firmware as before.
 
-1. Set up a card with Slot OS and check that it starts on your Brick.
-2. Download `slot-v<version>-brick.zip` from the
+### 1. Put Slot OS on a card
+
+Writing the image erases the whole card, so copy anything you want to keep off it first.
+
+1. Download the Brick image, `slot-os-<version>…img.xz` (not the `brickpro` one), from
+   [Slot-Brick's releases](https://github.com/LordNordyx/Slot-Brick/releases). There's no need to
+   extract it.
+2. Write it to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
+   **Choose Device**: *No filtering*; **Choose OS**: *Use custom*, and pick the image;
+   **Choose Storage**: the card (check its size, the drive you pick is erased). Then **Next**, *No*
+   to customisation, *Yes* to erase. balenaEtcher works too.
+3. If Windows then asks you to format a drive, **always click Cancel**. Those are Slot OS's boot
+   partitions, and formatting one breaks the card.
+4. Put the card in the Brick and turn it on once. Slot OS grows the card to its full size, then
+   LordNordyx's Slot starts. Hold Power to turn it off.
+
+Slot-Brick's [installation guide](https://github.com/LordNordyx/Slot-Brick#installation) has more
+detail.
+
+### 2. Put slot-brick on it
+
+1. Download `slot-v<version>-brick.zip` from the
    [latest release](https://github.com/luka-sj/slot-brick/releases/latest).
-3. With the card in a computer, back up the card's `Slot/System` folder if you want to go back
-   later. Then copy the zip's `System` folder into `Slot`, replacing the files there.
-4. For link play, put `fw_xr829_bt.bin` (the Bluetooth firmware from TrimUI's Brick firmware) in
-   the card's `Slot/BIOS` folder.
-5. Eject the card, put it in the Brick and switch it on. Join your Wi-Fi network again in Settings.
+2. Put the card in a computer. It shows one drive, **SLOT**, with a `Slot` folder. If you want to be
+   able to go back to LordNordyx's Slot, copy `Slot/System` somewhere first.
+3. Copy the zip's `System` folder into `Slot`, replacing the files there.
+4. Copy your games into `Slot/Games/GBA`, `Slot/Games/GBC` and `Slot/Games/GB`, and any BIOS files
+   into `Slot/BIOS`. For link play, put `fw_xr829_bt.bin` (the Bluetooth firmware from TrimUI's
+   Brick firmware) in `Slot/BIOS` too.
+5. Eject the card, put it in the Brick and turn it on. Join your Wi-Fi network in Settings.
 
 After that, **Check for Updates** in Settings installs new slot-brick releases.
 
