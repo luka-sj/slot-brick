@@ -1,0 +1,101 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,700,800&display=block">
+<link rel="stylesheet" href="assets/slot.css">
+<script>
+var q=new URLSearchParams(location.search),r=document.documentElement.style;
+var shells={
+  black:{"--shell-light":"#50535b","--shell-base":"#2c2e34","--shell-shade":"#18191d","--btn":"#24262b","--btn-hi":"#43464e","--etch":"rgba(255,255,255,.34)","--bk-flake":".18","--bk-bevel":".6","--rim-light":"rgba(255,255,255,.16)"},
+  light:{"--shell-light":"#eceef0","--shell-base":"#c5c8cc","--shell-shade":"#878c93","--btn":"#d5d8dc","--btn-hi":"#f3f4f6","--etch":"rgba(0,0,0,.44)","--bk-flake":".5","--bk-bevel":"1","--rim-light":"rgba(255,255,255,.3)"}
+};
+var s=shells[q.get("shell")]||shells.black;
+for(var k in s)r.setProperty(k,s[k]);
+if(q.get("pose")==="flat")document.documentElement.classList.add("flat");
+</script>
+<style>
+html,body{margin:0;background:transparent}
+.hx{position:relative;overflow:hidden;border-radius:20px 20px 0 0;background:var(--page);width:960px;height:600px;font-family:"Open Sans",sans-serif}
+.glow{position:absolute;inset:0;background:radial-gradient(38% 55% at 74% 46%,rgba(255,255,255,.09),transparent 70%)}
+.copy{position:absolute;left:114.6px;top:195.67px;z-index:6}
+.wm{font-size:92px;font-weight:700;letter-spacing:-.045em;color:var(--ink);line-height:.82;margin:0}
+.tag{font-size:22px;color:var(--ink);line-height:1.4;margin-top:26px}
+.dvbox{position:absolute;--dw:306px;width:306px;left:535px;top:31px;z-index:2}
+.bar{position:absolute;left:0;right:0;bottom:0;height:38.67px;z-index:3;
+  background:linear-gradient(to bottom,rgba(255,255,255,.3),rgba(255,255,255,0) 8.67px) left top/100% 8.67px no-repeat,var(--recess) url(assets/footer-plastic.png) repeat}
+.bar::after{content:"";position:absolute;left:var(--cx);top:0;width:190.67px;height:38.67px;transform:translateX(-50%);background:url(assets/footer-slot.png) center top/100% 100% no-repeat}
+.seat{position:absolute;bottom:-55.56px;left:var(--cx);transform:translateX(-50%);width:160.00px;z-index:4}
+.seat img{display:block;width:100%}
+.bar-front{position:absolute;bottom:0;left:var(--cx);width:190.67px;height:38.67px;transform:translateX(-50%);background:url(assets/footer-slot-front.png) center top/100% 100% no-repeat;z-index:5}
+.hx{--cx:480px}
+
+.brick{position:relative;transform-style:preserve-3d;--bk-d:calc(var(--dw) * 200 / 720);
+  transform:perspective(calc(var(--dw) * 2.5)) rotateZ(13deg) rotateX(6deg) rotateY(-27deg)}
+.flat .brick{transform:none}
+.bk-front{position:relative;transform:translateZ(.6px);backface-visibility:hidden}
+.bk-front>svg{display:block;width:100%;height:auto}
+.screen{position:absolute;left:calc(var(--dw) * 40 / 720);top:calc(var(--dw) * 40 / 720);
+  width:calc(var(--dw) * 640 / 720);height:calc(var(--dw) * 480 / 720);object-fit:fill;display:block}
+.bk-depth,.bk-raised{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none}
+.bk-depth>svg,.bk-raised>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bk-wall{position:absolute;backface-visibility:hidden;-webkit-backface-visibility:hidden;pointer-events:none}
+.bk-wall svg{display:block;width:100%;height:100%}
+.bk-r{left:100%;top:0;height:100%;width:var(--bk-d);transform-origin:0 50%;transform:rotateY(90deg)}
+.bk-l{right:100%;top:3%;bottom:5%;width:var(--bk-d);transform-origin:100% 50%;transform:rotateY(-90deg);background:var(--shell-base)}
+.bk-t{bottom:100%;left:4%;right:4%;height:var(--bk-d);transform-origin:50% 100%;transform:rotateX(90deg);background:var(--shell-light)}
+.bk-b{top:100%;left:0;width:100%;height:var(--bk-d);transform-origin:50% 0;transform:rotateX(-90deg)}
+
+.bk-flake{opacity:var(--bk-flake)}
+.bk-bevel{opacity:var(--bk-bevel)}
+.bk-brand text{fill:var(--etch);font:700 15px "Open Sans",sans-serif;letter-spacing:1.6px}
+.bk-logo circle{fill:none;stroke:var(--etch);stroke-width:2.6}
+.bk-halo{fill:#45dc85;opacity:.8}
+.bk-shadow{fill:#000;fill-opacity:.38}
+.bk-keyEdge{stroke:var(--etch);stroke-opacity:.32;stroke-width:3}
+.bk-mark circle{fill:none;stroke:var(--etch);stroke-opacity:.6;stroke-width:2.2}
+.bk-face circle{stroke:var(--etch);stroke-opacity:.32;stroke-width:3}
+.bk-face text{fill:var(--etch);font:600 34px "Open Sans",sans-serif;text-anchor:middle}
+.bk-rimLight{fill:var(--rim-light)}
+.bk-rimBack{stroke:var(--rim-light);stroke-width:5}
+.bk-holes circle{fill:#000;fill-opacity:.6}
+.bk-small circle{stroke:var(--etch);stroke-opacity:.3;stroke-width:2.5}
+.bk-glyph{fill:none;stroke:var(--etch);stroke-width:2.4;stroke-linejoin:round}
+</style></head><body>
+@@SVG@@
+<div class="hx"><div class="glow"></div>
+  <div class="copy"><h1 class="wm">slot-brick</h1><div class="tag">A bespoke, Game Boy-centric<br>frontend for the TrimUI Brick.</div></div>
+  <div class="dvbox">
+    <div class="brick">
+      <div class="bk-depth"></div>
+      <div class="bk-front">
+        <svg viewBox="0 0 720 1060"><use href="#brickFront"/></svg>
+        <img class="screen" src="screen.png">
+      </div>
+      <div class="bk-raised"></div>
+      <span class="bk-wall bk-t"></span><span class="bk-wall bk-l"></span>
+      <div class="bk-wall bk-r"><svg viewBox="0 0 200 1060" preserveAspectRatio="none"><use href="#brickSideR"/></svg></div>
+      <div class="bk-wall bk-b"><svg viewBox="0 0 720 200" preserveAspectRatio="none"><use href="#brickBottom"/></svg></div>
+    </div>
+  </div>
+  <div class="bar"></div><div class="seat"><img src="assets/doc-cart.png"></div><div class="bar-front"></div>
+</div>
+<script>
+(function(){
+  var NS="http://www.w3.org/2000/svg",dev=document.querySelector(".brick");
+  function slice(host,z,inner){
+    var s=document.createElementNS(NS,"svg");
+    s.setAttribute("viewBox","0 0 720 1060");
+    s.setAttribute("preserveAspectRatio","none");
+    s.innerHTML=inner;
+    s.style.transform="translateZ(calc(var(--dw) * "+(z/720).toFixed(5)+"))";
+    host.appendChild(s);
+  }
+  var depth=dev.querySelector(".bk-depth"),raised=dev.querySelector(".bk-raised");
+  for(var i=1;i<24;i++)slice(depth,-200*i/24,'<use href="#bkBody" fill="url(#bkSliceGrad)"/>');
+  slice(depth,-200,'<use href="#bkBody" fill="url(#bkSliceGrad)" class="bk-rimBack"/>');
+  for(var j=1;j<=6;j++)slice(raised,22*j/7,'<use href="#bkCrossWall"/><use href="#bkFaceWall"/>');
+  for(var m=1;m<=3;m++)slice(raised,10*m/4,'<use href="#bkSmallWall"/>');
+  slice(raised,22,'<use href="#bkCrossTop"/><use href="#bkFaceTop"/>');
+  slice(raised,10,'<use href="#bkSmallTop"/>');
+})();
+</script>
+</body></html>
