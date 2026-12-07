@@ -2,8 +2,11 @@
 
 use std::collections::HashSet;
 
-use slot::input::{pin_changes, Buttons, Pins, BRICK_PINS};
+use slot::input::{
+    btn_device, device_btn, fn_change, input_cfg, pin_changes, Buttons, Pins, BRICK_PINS, FN_PIN,
+};
 use slot_input::{Btn, RawEvent};
+use slot_store::Device;
 
 struct Fake([u32; 8]);
 
@@ -122,4 +125,75 @@ fn pin_changes_names_every_pin_that_moved() {
     );
     assert_eq!(pin_changes(&after, &before), vec![(34, true), (243, true)]);
     assert!(pin_changes(&before, &before).is_empty());
+}
+
+#[test]
+fn the_pills_give_l3_and_r3() {
+    let mut buttons = Buttons::default();
+    let mut pins = Fake::idle();
+    pins.press(236);
+    assert_eq!(buttons.step(&pins), vec![RawEvent::Down(Btn::L3)]);
+    pins.press(237);
+    assert_eq!(buttons.step(&pins), vec![RawEvent::Down(Btn::R3)]);
+    pins.release(236);
+    pins.release(237);
+    let events = buttons.step(&pins);
+    assert_eq!(events.len(), 2);
+    assert!(events.contains(&RawEvent::Up(Btn::L3)));
+    assert!(events.contains(&RawEvent::Up(Btn::R3)));
+}
+
+#[test]
+fn the_pills_are_bindable_buttons() {
+    assert_eq!(btn_device(Btn::L3), Some(Device::L3));
+    assert_eq!(btn_device(Btn::R3), Some(Device::R3));
+    assert_eq!(device_btn(Device::L3), Btn::L3);
+    assert_eq!(device_btn(Device::R3), Btn::R3);
+}
+
+#[test]
+fn a_disabled_pin_is_set_to_input_and_its_neighbours_kept() {
+    assert_eq!(input_cfg(0x7777_7777, 236), Some(0x7770_7777));
+    assert_eq!(input_cfg(0x7770_7777, 237), Some(0x7700_7777));
+    assert_eq!(input_cfg(0x7777_7777, 243), Some(0x7777_0777));
+    assert_eq!(input_cfg(0x1234_5678, 32), Some(0x1234_5670));
+    assert_eq!(input_cfg(0x1234_5678, 39), Some(0x0234_5678));
+}
+
+#[test]
+fn a_pin_already_in_input_is_left_alone() {
+    assert_eq!(input_cfg(0x7770_7777, 236), None);
+    assert_eq!(input_cfg(0, 243), None);
+    assert_eq!(input_cfg(0xffff_0fff, 243), None);
+}
+
+#[test]
+fn the_fn_switch_reports_its_first_reading_then_only_changes() {
+    let mut fn_on = None;
+    let mut pins = Fake::idle();
+    assert_eq!(fn_change(&mut fn_on, &pins), Some((true, false)));
+    assert_eq!(fn_change(&mut fn_on, &pins), None);
+    pins.press(FN_PIN);
+    assert_eq!(fn_change(&mut fn_on, &pins), Some((false, true)));
+    assert_eq!(fn_change(&mut fn_on, &pins), None);
+    pins.release(FN_PIN);
+    assert_eq!(fn_change(&mut fn_on, &pins), Some((true, true)));
+}
+
+#[test]
+fn the_fn_switch_starting_back_is_sound_on() {
+    let mut fn_on = None;
+    let mut pins = Fake::idle();
+    pins.press(FN_PIN);
+    assert_eq!(fn_change(&mut fn_on, &pins), Some((false, false)));
+    assert_eq!(fn_change(&mut fn_on, &pins), None);
+}
+
+#[test]
+fn the_fn_switch_is_no_button() {
+    let mut buttons = Buttons::default();
+    let mut pins = Fake::idle();
+    pins.press(FN_PIN);
+    assert!(buttons.step(&pins).is_empty());
+    assert!(BRICK_PINS.iter().all(|(pin, _)| *pin != FN_PIN));
 }

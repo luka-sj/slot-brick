@@ -148,6 +148,10 @@ pub fn run() {
         let began = Instant::now();
         input.steer_with_stick(frontend.app().left_stick_dpad());
         frontend.advance(&mut input);
+        #[cfg(feature = "brick")]
+        if let Some((on, moved)) = input.fn_switch() {
+            frontend.app_mut().set_fn_mute(on, moved);
+        }
         frontend.set_ds_touch(input.touch());
         if frontend.restarting() {
             frontend.restart();

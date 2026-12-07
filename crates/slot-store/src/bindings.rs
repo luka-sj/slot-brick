@@ -23,6 +23,10 @@ pub enum Device {
     R2,
     Select,
     Start,
+    #[cfg(feature = "brick")]
+    L3,
+    #[cfg(feature = "brick")]
+    R3,
 }
 
 impl Device {
@@ -30,7 +34,7 @@ impl Device {
         matches!(self, Device::Select | Device::Start)
     }
 
-    pub const ALL: [Device; 14] = [
+    pub const ALL: [Device; 14 + 2 * cfg!(feature = "brick") as usize] = [
         Device::Up,
         Device::Down,
         Device::Left,
@@ -45,6 +49,10 @@ impl Device {
         Device::R2,
         Device::Select,
         Device::Start,
+        #[cfg(feature = "brick")]
+        Device::L3,
+        #[cfg(feature = "brick")]
+        Device::R3,
     ];
 
     pub fn key(self) -> &'static str {
@@ -63,6 +71,10 @@ impl Device {
             Device::R2 => "r2",
             Device::Select => "select",
             Device::Start => "start",
+            #[cfg(feature = "brick")]
+            Device::L3 => "l3",
+            #[cfg(feature = "brick")]
+            Device::R3 => "r3",
         }
     }
 
@@ -82,6 +94,10 @@ impl Device {
             Device::R2 => "R2",
             Device::Select => "SELECT",
             Device::Start => "START",
+            #[cfg(feature = "brick")]
+            Device::L3 => "L3",
+            #[cfg(feature = "brick")]
+            Device::R3 => "R3",
         }
     }
 
@@ -418,8 +434,14 @@ impl Shortcut {
             Shortcut::ShaderNext => select(Device::A),
             Shortcut::ShaderBack => select(Device::B),
             Shortcut::FastForward => Binding::plain(Device::R2),
+            #[cfg(not(feature = "brick"))]
             Shortcut::FastForwardToggle => None,
+            #[cfg(feature = "brick")]
+            Shortcut::FastForwardToggle => Binding::plain(Device::R3),
+            #[cfg(not(feature = "brick"))]
             Shortcut::Rewind => Binding::plain(Device::L2),
+            #[cfg(feature = "brick")]
+            Shortcut::Rewind => Binding::plain(Device::L3),
             Shortcut::SunlightUp | Shortcut::SunlightDown | Shortcut::Reset | Shortcut::Guide => {
                 None
             }

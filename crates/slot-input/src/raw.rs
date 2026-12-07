@@ -19,6 +19,10 @@ pub enum Btn {
     VolDown,
     Power,
     Lid,
+    #[cfg(feature = "brick")]
+    L3,
+    #[cfg(feature = "brick")]
+    R3,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]

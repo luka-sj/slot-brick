@@ -8,10 +8,13 @@ use super::DeviceInput;
 const PIO_BASE: libc::off_t = 0x0300_B000;
 const MAP_LEN: usize = 4096;
 const BANK_STRIDE: usize = 0x24;
+const CFG0: usize = 0x00;
 const DATA: usize = 0x10;
 const SURVEY_BANKS: usize = 8;
 
-pub const BRICK_PINS: [(u32, Btn); 17] = [
+pub const FN_PIN: u32 = 243;
+
+pub const BRICK_PINS: [(u32, Btn); 19] = [
     (113, Btn::Up),
     (110, Btn::Down),
     (111, Btn::Left),
@@ -29,19 +32,42 @@ pub const BRICK_PINS: [(u32, Btn); 17] = [
     (238, Btn::Menu),
     (116, Btn::VolDown),
     (117, Btn::VolUp),
+    (236, Btn::L3),
+    (237, Btn::R3),
 ];
 
 pub trait Pins {
     fn data(&self, bank: usize) -> u32;
 }
 
+pub fn input_cfg(cfg: u32, pin: u32) -> Option<u32> {
+    let field = 0xf << ((pin % 8) * 4);
+    (cfg & field != 0).then_some(cfg & !field)
+}
+
+fn cfg_offset(pin: u32) -> usize {
+    (pin / 32) as usize * BANK_STRIDE + CFG0 + (pin % 32 / 8) as usize * 4
+}
+
 pub struct PinMap {
-    base: *const u8,
+    base: *mut u8,
+    writable: bool,
 }
 
 impl PinMap {
     pub fn open() -> Result<Self, String> {
-        let fd = unsafe { libc::open(c"/dev/mem".as_ptr(), libc::O_RDONLY | libc::O_SYNC) };
+        Self::map(true).or_else(|e| {
+            eprintln!("slot: brick buttons: {e}, reading only");
+            Self::map(false)
+        })
+    }
+
+    fn map(writable: bool) -> Result<Self, String> {
+        let (flags, prot) = match writable {
+            true => (libc::O_RDWR, libc::PROT_READ | libc::PROT_WRITE),
+            false => (libc::O_RDONLY, libc::PROT_READ),
+        };
+        let fd = unsafe { libc::open(c"/dev/mem".as_ptr(), flags | libc::O_SYNC) };
         if fd < 0 {
             return Err(format!("/dev/mem: {}", std::io::Error::last_os_error()));
         }
@@ -49,7 +75,7 @@ impl PinMap {
             libc::mmap(
                 std::ptr::null_mut(),
                 MAP_LEN,
-                libc::PROT_READ,
+                prot,
                 libc::MAP_SHARED,
                 fd,
                 PIO_BASE,
@@ -60,7 +86,23 @@ impl PinMap {
         if map == libc::MAP_FAILED {
             return Err(format!("mmap: {err}"));
         }
-        Ok(Self { base: map.cast() })
+        Ok(Self {
+            base: map.cast(),
+            writable,
+        })
+    }
+
+    pub fn set_inputs(&self, pins: impl IntoIterator<Item = u32>) {
+        if !self.writable {
+            return;
+        }
+        for pin in pins {
+            let reg = self.base.wrapping_add(cfg_offset(pin)).cast::<u32>();
+            let cfg = unsafe { std::ptr::read_volatile(reg) };
+            if let Some(input) = input_cfg(cfg, pin) {
+                unsafe { std::ptr::write_volatile(reg, input) };
+            }
+        }
     }
 }
 
@@ -73,7 +115,7 @@ impl Pins for PinMap {
 
 impl Drop for PinMap {
     fn drop(&mut self) {
-        unsafe { libc::munmap(self.base.cast_mut().cast(), MAP_LEN) };
+        unsafe { libc::munmap(self.base.cast(), MAP_LEN) };
     }
 }
 
@@ -113,6 +155,14 @@ impl Buttons {
     }
 }
 
+pub fn fn_change(fn_on: &mut Option<bool>, pins: &impl Pins) -> Option<(bool, bool)> {
+    let on = pins.data((FN_PIN / 32) as usize) >> (FN_PIN % 32) & 1 == 1;
+    match fn_on.replace(on) {
+        Some(was) if was == on => None,
+        was => Some((on, was.is_some())),
+    }
+}
+
 pub fn pin_changes(before: &[u32], after: &[u32]) -> Vec<(u32, bool)> {
     let mut out = Vec::new();
     for (bank, (was, now)) in before.iter().zip(after).enumerate() {
@@ -129,6 +179,8 @@ pub struct BrickInput {
     pins: Option<PinMap>,
     buttons: Buttons,
     held: Vec<Btn>,
+    fn_on: Option<bool>,
+    fn_moved: Option<(bool, bool)>,
     trace: bool,
     survey: Option<[u32; SURVEY_BANKS]>,
 }
@@ -138,12 +190,17 @@ impl BrickInput {
         let pins = PinMap::open()
             .map_err(|e| eprintln!("slot: brick buttons: {e}"))
             .ok();
+        if let Some(pins) = &pins {
+            pins.set_inputs(BRICK_PINS.iter().map(|(pin, _)| *pin).chain([FN_PIN]));
+        }
         let held = pins.as_ref().map(Buttons::held).unwrap_or_default();
         Self {
             device: DeviceInput::open(keymap, root),
             pins,
             buttons: Buttons::default(),
             held,
+            fn_on: None,
+            fn_moved: None,
             trace: super::trace::enabled(),
             survey: None,
         }
@@ -160,6 +217,10 @@ impl BrickInput {
     pub fn touch(&self) -> Option<(u8, u8)> {
         self.device.touch()
     }
+
+    pub fn fn_switch(&mut self) -> Option<(bool, bool)> {
+        self.fn_moved.take()
+    }
 }
 
 impl InputSource for BrickInput {
@@ -172,6 +233,9 @@ impl InputSource for BrickInput {
             .collect();
         if let Some(pins) = &self.pins {
             out.extend(self.buttons.step(pins));
+            if let Some(change) = fn_change(&mut self.fn_on, pins) {
+                self.fn_moved = Some(change);
+            }
         }
         if self.trace {
             if let Some(pins) = &self.pins {

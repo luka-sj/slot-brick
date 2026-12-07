@@ -1,3 +1,6 @@
+#[cfg(feature = "brick")]
+mod brick;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -703,6 +706,8 @@ pub struct App {
     carousel: CarouselKeys,
     shortcuts: ShortcutKeys,
     vol_before: Vec<(u8, bool, Millis)>,
+    #[cfg(feature = "brick")]
+    fn_muted: bool,
     snapshot: Option<Box<dyn Snapshot>>,
     core: Core,
     colour_pending: Option<bool>,
@@ -1238,6 +1243,8 @@ impl App {
             carousel: CarouselKeys::default(),
             shortcuts: ShortcutKeys::default(),
             vol_before: Vec::new(),
+            #[cfg(feature = "brick")]
+            fn_muted: false,
             snapshot: None,
             core: Core::default(),
             colour_pending: None,
@@ -7271,6 +7278,10 @@ impl App {
     }
 
     pub fn muted(&self) -> bool {
+        #[cfg(feature = "brick")]
+        if self.fn_muted {
+            return true;
+        }
         if self.headphones {
             self.state.muted_hp
         } else {

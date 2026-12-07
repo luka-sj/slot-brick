@@ -7,6 +7,7 @@ license.workspace = true
 
 [features]
 nds = []
+brick = []
 
 [dependencies]
 unicode-normalization.workspace = true
