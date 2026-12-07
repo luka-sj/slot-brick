@@ -27,7 +27,8 @@ shelf out for a 1024×768 screen, so the Brick uses that layout as it is.
 | Shelf and menus at 1024×768 | Working on the Brick |
 | Buttons | Working on the Brick, including the two small buttons under the screen (L3 and R3) and the FN switch (mute) |
 | Battery, brightness, rumble, power off | Built; battery and brightness work on the Brick |
-| Sleep, Wi-Fi, LEDs | Not started |
+| Sleep | Working on the Brick: Power sleeps and wakes it |
+| Wi-Fi, LEDs | Not started |
 | How to install it | Not decided yet |
 
 To build it you need Rust (the version in `rust-toolchain.toml`), [zig](https://ziglang.org) and
