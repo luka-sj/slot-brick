@@ -146,10 +146,19 @@ pub enum QuickRow {
     Overlay,
     BatteryDisplay,
     System,
+    #[cfg(feature = "brick")]
+    Leds,
+    #[cfg(feature = "brick")]
+    LedPower,
+    #[cfg(feature = "brick")]
+    LedBrightness,
+    #[cfg(feature = "brick")]
+    LedEffect,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 135 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow;
+        135 + cfg!(feature = "nds") as usize + 4 * cfg!(feature = "brick") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -287,13 +296,23 @@ impl QuickRow {
         QuickRow::Overlay,
         QuickRow::BatteryDisplay,
         QuickRow::System,
+        #[cfg(feature = "brick")]
+        QuickRow::Leds,
+        #[cfg(feature = "brick")]
+        QuickRow::LedPower,
+        #[cfg(feature = "brick")]
+        QuickRow::LedBrightness,
+        #[cfg(feature = "brick")]
+        QuickRow::LedEffect,
     ];
 
-    pub const MAIN: [QuickRow; 6] = [
+    pub const MAIN: [QuickRow; 6 + cfg!(feature = "brick") as usize] = [
         QuickRow::General,
         QuickRow::Game,
         QuickRow::Controls,
         QuickRow::Screen,
+        #[cfg(feature = "brick")]
+        QuickRow::Leds,
         QuickRow::Network,
         QuickRow::System,
     ];
@@ -494,6 +513,13 @@ impl QuickRow {
         QuickRow::PlayContrast,
     ];
 
+    #[cfg(feature = "brick")]
+    pub const LEDS: [QuickRow; 3] = [
+        QuickRow::LedPower,
+        QuickRow::LedBrightness,
+        QuickRow::LedEffect,
+    ];
+
     pub fn index(self) -> usize {
         self as usize
     }
@@ -595,6 +621,8 @@ impl QuickRow {
             | QuickRow::Scale
             | QuickRow::Stretch
             | QuickRow::Blending => &QuickRow::PLAY_SCREEN,
+            #[cfg(feature = "brick")]
+            QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => &QuickRow::LEDS,
             _ => &QuickRow::MAIN,
         }
     }
@@ -620,6 +648,8 @@ impl QuickRow {
             QuickRow::ShelfPrev => Some(QuickRow::ControlsShelf),
             QuickRow::CollPrev => Some(QuickRow::ControlsCollections),
             QuickRow::ControlsCollections => Some(QuickRow::Controls),
+            #[cfg(feature = "brick")]
+            QuickRow::LedPower => Some(QuickRow::Leds),
             _ => None,
         }
     }
@@ -666,6 +696,8 @@ impl QuickRow {
             QuickRow::ScreenGba => Some(QuickRow::SCREEN_GBA[0]),
             QuickRow::ScreenGbc => Some(QuickRow::SCREEN_GBC[0]),
             QuickRow::ScreenGb => Some(QuickRow::SCREEN_GB[0]),
+            #[cfg(feature = "brick")]
+            QuickRow::Leds => Some(QuickRow::LEDS[0]),
             _ => None,
         }
     }
@@ -815,12 +847,22 @@ impl QuickRow {
             | QuickRow::GbOverlay
             | QuickRow::GbcOverlay
             | QuickRow::Overlay => "Overlay",
+            #[cfg(feature = "brick")]
+            QuickRow::Leds | QuickRow::LedPower => "LEDs",
+            #[cfg(feature = "brick")]
+            QuickRow::LedBrightness => "Brightness",
+            #[cfg(feature = "brick")]
+            QuickRow::LedEffect => "Effect",
         }
     }
 
     pub fn opens(self) -> bool {
         #[cfg(feature = "nds")]
         if self == QuickRow::FetchBoxArt {
+            return true;
+        }
+        #[cfg(feature = "brick")]
+        if self == QuickRow::Leds {
             return true;
         }
         matches!(
@@ -998,10 +1040,14 @@ pub enum QuickValue {
     Both,
     Icon,
     Percentage,
+    #[cfg(feature = "brick")]
+    Static,
+    #[cfg(feature = "brick")]
+    Breathing,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 57] = [
+    pub const ALL: [QuickValue; 57 + 2 * cfg!(feature = "brick") as usize] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1059,6 +1105,10 @@ impl QuickValue {
         QuickValue::Both,
         QuickValue::Icon,
         QuickValue::Percentage,
+        #[cfg(feature = "brick")]
+        QuickValue::Static,
+        #[cfg(feature = "brick")]
+        QuickValue::Breathing,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1152,6 +1202,10 @@ impl QuickValue {
             QuickValue::Ghosting => "Ghosting",
             QuickValue::Https => "HTTPS",
             QuickValue::Http => "HTTP",
+            #[cfg(feature = "brick")]
+            QuickValue::Static => "Static",
+            #[cfg(feature = "brick")]
+            QuickValue::Breathing => "Breathing",
         }
     }
 

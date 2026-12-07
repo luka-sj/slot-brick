@@ -94,6 +94,11 @@ impl Power {
     pub fn set_network_time(&mut self, on: bool) {
         self.platform.set_network_time(on);
     }
+
+    #[cfg(feature = "brick")]
+    pub fn set_led_settings(&mut self, leds: crate::LedSettings) {
+        self.platform.set_led_settings(leds);
+    }
 }
 
 impl LidPolicy for Power {

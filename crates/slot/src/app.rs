@@ -710,6 +710,8 @@ pub struct App {
     fn_muted: bool,
     #[cfg(feature = "brick")]
     brick_link: brick::Link,
+    #[cfg(feature = "brick")]
+    brick_leds: slot_power::LedSettings,
     snapshot: Option<Box<dyn Snapshot>>,
     core: Core,
     colour_pending: Option<bool>,
@@ -1249,6 +1251,8 @@ impl App {
             fn_muted: false,
             #[cfg(feature = "brick")]
             brick_link: brick::Link::default(),
+            #[cfg(feature = "brick")]
+            brick_leds: slot_power::LedSettings::default(),
             snapshot: None,
             core: Core::default(),
             colour_pending: None,
@@ -1397,6 +1401,8 @@ impl App {
         app.carousel = read_carousel(root);
         app.shortcuts = read_shortcuts(root);
         app.controls = read_controls(root);
+        #[cfg(feature = "brick")]
+        app.load_leds(root);
         if turbo_off {
             app.turbo_off_moves_to_controls(root);
         }
@@ -3056,6 +3062,10 @@ impl App {
             | QuickRow::ControlsInGame => None,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => None,
+            #[cfg(feature = "brick")]
+            QuickRow::Leds | QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => {
+                self.led_value(row)
+            }
         }
     }
 
@@ -4895,6 +4905,8 @@ impl App {
             };
             self.hud.toast(toast, self.now());
         }
+        #[cfg(feature = "brick")]
+        power.set_led_settings(self.brick_leds);
         self.power = Some(power);
         self.battery_at = self.now();
         self.charge_at = self.now();
@@ -6694,6 +6706,10 @@ impl App {
             | QuickRow::ScReset
             | QuickRow::ScGuide
             | QuickRow::LidOff => {}
+            #[cfg(feature = "brick")]
+            QuickRow::Leds | QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => {
+                self.open_led_row(row)
+            }
         }
     }
 
@@ -7031,6 +7047,10 @@ impl App {
             | QuickRow::Server => return,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
+            #[cfg(feature = "brick")]
+            QuickRow::Leds | QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => {
+                return self.step_leds(row, right)
+            }
         }
         self.persist();
     }
@@ -7795,6 +7815,10 @@ impl App {
     }
 
     pub fn led_state(&self) -> LedState {
+        #[cfg(feature = "brick")]
+        if matches!(self.phase, Phase::Doze { .. }) {
+            return LedState::Off;
+        }
         let Some(b) = self.battery else {
             return LedState::Running;
         };
@@ -10975,6 +10999,8 @@ impl App {
         self.phase = Phase::Doze { cart };
         self.dozed_at = self.now();
         self.radio.ask(RadioJob::Cool);
+        #[cfg(feature = "brick")]
+        self.show_leds();
         if let Some(power) = &mut self.power {
             power.on_close();
         }
@@ -10991,6 +11017,8 @@ impl App {
         if let Some(power) = &mut self.power {
             power.on_open();
         }
+        #[cfg(feature = "brick")]
+        self.show_leds();
     }
 
     pub fn on_doze_timeout(&mut self) {

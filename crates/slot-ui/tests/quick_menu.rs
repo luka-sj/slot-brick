@@ -1,3 +1,5 @@
+#![cfg(not(feature = "brick"))]
+
 use slot_store::{parse_stamp, Zone, FF_SPEEDS};
 use slot_ui::{
     date_time_text, quick_label_face, quick_value_face, ClockPicker, ClockRow, QuickRow,

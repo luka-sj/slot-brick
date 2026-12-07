@@ -13,7 +13,10 @@ mod power;
 mod sim;
 
 #[cfg(feature = "brick")]
-pub use brick::{backlight_level, suspend, BrickPlatform, Suspend, SUSPEND_ATTEMPTS};
+pub use brick::{
+    backlight_level, led_colour, led_writes, suspend, BrickPlatform, LedEffect, LedSettings,
+    Suspend, LED_STEPS, SUSPEND_ATTEMPTS,
+};
 pub use device::{
     card_kernel_lines, card_mount_in, has_bit, motor_change, read_only, read_only_in,
     record_first_frame, rumble_node, stage_repair, take_repair_result, trace_first_frame,
@@ -103,6 +106,9 @@ pub trait Platform: Send {
     fn take_repair_result(&mut self) -> Option<RepairResult> {
         None
     }
+
+    #[cfg(feature = "brick")]
+    fn set_led_settings(&mut self, _leds: LedSettings) {}
 }
 
 pub trait LidPolicy {

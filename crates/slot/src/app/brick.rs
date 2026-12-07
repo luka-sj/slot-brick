@@ -1,13 +1,18 @@
 use std::collections::HashSet;
+use std::path::Path;
 
-use slot_ui::{HudKind, Millis, TexId};
+use slot_power::{LedEffect, LedSettings, LED_STEPS};
+use slot_store::{atomic_write, CONFIG_DIR};
+use slot_ui::{HudKind, Millis, QuickRow, QuickValue, TexId};
 
-use super::{bios_of, App, GameMenu, LinkRow};
+use super::{bios_of, App, GameMenu, LinkRow, Phase};
 use crate::ble::Heard;
 use crate::invite::{best_host, worth_a_look, Advert, Spot};
 use crate::invite_card::NO_NAME;
 use crate::link_start::LinkFail;
 use crate::wifi::brick::{reaches, TOP_FREQ_MHZ};
+
+const LEDS_FILE: &str = "leds.txt";
 
 #[derive(Default)]
 pub struct Link {
@@ -96,6 +101,74 @@ impl App {
             clock,
         )
         .cloned()
+    }
+
+    pub(super) fn load_leds(&mut self, root: &Path) {
+        self.brick_leds = std::fs::read_to_string(root.join(CONFIG_DIR).join(LEDS_FILE))
+            .map_or_else(|_| LedSettings::default(), |text| LedSettings::parse(&text));
+    }
+
+    pub(super) fn show_leds(&mut self) {
+        let state = self.led_state();
+        self.set_led(state);
+    }
+
+    pub(super) fn led_value(&self, row: QuickRow) -> Option<QuickValue> {
+        let leds = self.brick_leds;
+        match row {
+            QuickRow::LedPower => Some(QuickValue::flag(leds.on)),
+            QuickRow::LedBrightness => Some(QuickValue::level(leds.brightness)),
+            QuickRow::LedEffect => Some(match leds.effect {
+                LedEffect::Static => QuickValue::Static,
+                LedEffect::Breathing => QuickValue::Breathing,
+            }),
+            _ => None,
+        }
+    }
+
+    pub(super) fn open_led_row(&mut self, row: QuickRow) {
+        if let Some(row) = row.child() {
+            let row = row.shown(&self.hidden_rows())[0];
+            self.phase = Phase::QuickMenu { row };
+        }
+    }
+
+    pub(super) fn step_leds(&mut self, row: QuickRow, right: bool) {
+        let mut leds = self.brick_leds;
+        match (row, right) {
+            (QuickRow::LedPower, _) => leds.on = !leds.on,
+            (QuickRow::LedBrightness, true) => {
+                leds.brightness = leds.brightness.saturating_add(1).min(LED_STEPS);
+            }
+            (QuickRow::LedBrightness, false) => {
+                leds.brightness = leds.brightness.saturating_sub(1).max(1);
+            }
+            (QuickRow::LedEffect, _) => {
+                leds.effect = match leds.effect {
+                    LedEffect::Static => LedEffect::Breathing,
+                    LedEffect::Breathing => LedEffect::Static,
+                };
+            }
+            _ => return,
+        }
+        if leds == self.brick_leds {
+            return;
+        }
+        self.brick_leds = leds;
+        if let Some(power) = self.power.as_mut() {
+            power.set_led_settings(leds);
+        }
+        let Some(root) = &self.root else {
+            return;
+        };
+        let written = atomic_write(
+            &root.join(CONFIG_DIR).join(LEDS_FILE),
+            leds.text().as_bytes(),
+        );
+        if let Err(e) = &written {
+            eprintln!("slot: leds: {e}");
+        }
+        self.card_writes.wrote("leds", &written);
     }
 
     fn fail_link(&mut self, role: LinkRow, fail: LinkFail) {

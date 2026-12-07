@@ -1,4 +1,8 @@
+mod leds;
+
 use crate::{Battery, Charge, DevicePlatform, LedState, Platform, RepairResult};
+use leds::LedAnim;
+pub use leds::{led_colour, led_writes, LedEffect, LedSettings, LED_STEPS};
 use std::fs::{self, File, OpenOptions};
 use std::os::raw::{c_int, c_long, c_ulong};
 use std::os::unix::io::AsRawFd;
@@ -167,6 +171,7 @@ pub struct BrickPlatform {
     rumble_failed: bool,
     sleeping: Option<JoinHandle<Suspend>>,
     cancel: Arc<AtomicBool>,
+    leds: LedAnim,
 }
 
 impl BrickPlatform {
@@ -185,6 +190,7 @@ impl BrickPlatform {
             rumble_failed: false,
             sleeping: None,
             cancel: Arc::new(AtomicBool::new(false)),
+            leds: LedAnim::at(sysfs),
         }
     }
 
@@ -280,7 +286,13 @@ impl Platform for BrickPlatform {
         }
     }
 
-    fn set_led(&mut self, _state: LedState) {}
+    fn set_led(&mut self, state: LedState) {
+        self.leds.show(state);
+    }
+
+    fn set_led_settings(&mut self, leds: LedSettings) {
+        self.leds.set_settings(leds);
+    }
 
     fn poweroff(&mut self) -> ! {
         if std::env::var_os("SLOT_OS").is_some() {
