@@ -34,7 +34,7 @@ const POWER_STATE: &str = "power/state";
 
 const RFKILL: &str = "class/rfkill";
 
-pub const SUSPEND_ATTEMPTS: u32 = 15;
+pub const SUSPEND_ATTEMPTS: u32 = 60;
 
 const SUSPEND_PAUSE: Duration = Duration::from_secs(1);
 
@@ -73,9 +73,14 @@ pub struct Suspend {
 }
 
 pub fn suspend(sysfs: &Path, cancel: &AtomicBool, pause: Duration) -> Suspend {
+    let mut report = Suspend::default();
+    thread::sleep(pause);
+    if cancel.load(Ordering::SeqCst) {
+        report.cancelled = true;
+        return report;
+    }
     let radios = block_radios(sysfs);
     unsafe { sync() };
-    let mut report = Suspend::default();
     for attempt in 1..=SUSPEND_ATTEMPTS {
         if attempt > 1 {
             thread::sleep(pause);

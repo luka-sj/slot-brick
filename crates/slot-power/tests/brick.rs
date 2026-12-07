@@ -212,16 +212,14 @@ fn sleep_twice_starts_one_suspend() {
 }
 
 #[test]
-fn backlight_cancels_a_pending_suspend() {
+fn backlight_cancels_a_pending_suspend_before_the_radios_are_touched() {
     let dir = TempDir::new().unwrap();
     let sys = dir.path().join("sys");
-    let wlan = sys.join("class/rfkill/rfkill0/soft");
-    fifo(&wlan);
+    radios(&sys);
     write(&sys, "power/state", "");
     let mut platform = platform(&dir);
     platform.sleep();
     platform.set_backlight(5);
-    fs::write(&wlan, "1\n").unwrap();
     assert_eq!(
         platform.settle_sleep(),
         Some(Suspend {
@@ -230,4 +228,6 @@ fn backlight_cancels_a_pending_suspend() {
         })
     );
     assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "");
+    let untouched = fs::read_to_string(sys.join("class/rfkill/rfkill0/soft")).unwrap();
+    assert_eq!(untouched, "0\n");
 }
