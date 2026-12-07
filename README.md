@@ -1,6 +1,6 @@
 <div align="center">
 
-<img align="top" src=".github/resources/hero-brick.webp" width="100%" alt="slot-brick. A bespoke, Game Boy-centric frontend for the TrimUI Brick."><br><a href="https://slot-cfw.fyi"><img align="top" src=".github/resources/badges/guide.svg" width="19.5238%" alt="Guide"></a><a href="https://discord.gg/NYRWsSuPUu"><img align="top" src=".github/resources/badges/discord.svg" width="19.5238%" alt="Discord"></a>
+<img align="top" src=".github/resources/hero-brick.webp" width="100%" alt="slot-brick. A bespoke, Game Boy-centric frontend for the TrimUI Brick.">
 
 </div>
 
