@@ -1,9 +1,12 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use super::sp::Run;
 
+const LINK_FREQS: &str = "2412 2437 2462";
+const TOP_FREQ_MHZ: u16 = 2500;
 const BUSYBOX: &str = "/bin/busybox";
 const UDHCPC: &str = "/sbin/udhcpc";
 const IP: &str = "/sbin/ip";
@@ -80,6 +83,17 @@ impl Run for BrickRun {
     fn sleep(&mut self, d: Duration) {
         std::thread::sleep(d);
     }
+}
+
+pub fn link_env(root: &Path) -> [(&'static str, OsString); 2] {
+    [
+        ("AGS_LINK_FREQS", LINK_FREQS.into()),
+        ("AGS_RFKILL", root.join(RFKILL_SCRIPT).into()),
+    ]
+}
+
+pub fn reaches(freq_mhz: u16) -> bool {
+    freq_mhz <= TOP_FREQ_MHZ
 }
 
 pub fn rssi() -> Option<i32> {

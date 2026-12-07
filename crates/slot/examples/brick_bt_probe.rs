@@ -5,18 +5,16 @@ mod probe {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::path::Path;
     use std::process::ExitCode;
-    use std::thread::sleep;
     use std::time::{Duration, Instant};
 
     use slot::ble::cmd;
-    use slot::brick_bt::{address_text, attach};
+    use slot::brick_bt::{address_text, attach, hci_up, wait_for};
 
     const AF_BLUETOOTH: libc::c_int = 31;
     const BTPROTO_HCI: libc::c_int = 1;
     const SOL_HCI: libc::c_int = 0;
     const HCI_FILTER: libc::c_int = 2;
     const HCI_CHANNEL_RAW: u16 = 0;
-    const HCIDEVUP: u32 = 0x4004_48C9;
 
     const HCI_EVENT_PKT: u8 = 0x04;
     const EVT_CMD_COMPLETE: u8 = 0x0E;
@@ -44,7 +42,6 @@ mod probe {
     const NODE_WAIT: Duration = Duration::from_secs(5);
     const GONE_WAIT: Duration = Duration::from_secs(2);
     const CMD_WAIT: Duration = Duration::from_millis(1000);
-    const POLL: Duration = Duration::from_millis(10);
 
     #[repr(C)]
     struct SockaddrHci {
@@ -82,6 +79,7 @@ mod probe {
 
     impl Hci {
         fn open(index: u16) -> Result<(Hci, bool), String> {
+            let was_up = hci_up(index)?;
             let raw = unsafe {
                 libc::socket(
                     AF_BLUETOOTH,
@@ -93,14 +91,6 @@ mod probe {
                 return Err(os("socket"));
             }
             let fd = unsafe { OwnedFd::from_raw_fd(raw) };
-            let mut was_up = false;
-            if unsafe { libc::ioctl(raw, HCIDEVUP as _, index as libc::c_ulong) } < 0 {
-                let e = io::Error::last_os_error();
-                if e.raw_os_error() != Some(libc::EALREADY) {
-                    return Err(format!("HCIDEVUP hci{index}: {e}"));
-                }
-                was_up = true;
-            }
             let addr = SockaddrHci {
                 hci_family: AF_BLUETOOTH as libc::sa_family_t,
                 hci_dev: index,
@@ -255,17 +245,6 @@ mod probe {
             0x04 => "SCAN_RSP",
             _ => "other",
         }
-    }
-
-    fn wait_for(node: &Path, present: bool, limit: Duration) -> Option<Duration> {
-        let start = Instant::now();
-        while node.exists() != present {
-            if start.elapsed() >= limit {
-                return None;
-            }
-            sleep(POLL);
-        }
-        Some(start.elapsed())
     }
 
     fn le_u16(b: &[u8], at: usize) -> u16 {

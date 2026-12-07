@@ -3,9 +3,10 @@
 use std::fmt::Display;
 use std::fs;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,10 @@ const TTY: &str = "/dev/ttyS1";
 const RFKILL: &str = "/sys/class/rfkill";
 const SLEEP_PROC: &str = "/proc/bluetooth/sleep";
 const WLAN_ADDRESS: &str = "/sys/class/net/wlan0/address";
+const BLUETOOTH: &str = "/sys/class/bluetooth";
+const FIRMWARE: &str = "BIOS/fw_xr829_bt.bin";
+const HCI_WAIT: Duration = Duration::from_secs(5);
+const HCI_POLL: Duration = Duration::from_millis(10);
 
 const MAGIC: &[u8; 4] = b"BROM";
 const FLAG_ERROR: u8 = 0x01;
@@ -66,6 +71,10 @@ const N_HCI: libc::c_int = 15;
 const HCI_UART_H4: libc::c_ulong = 0;
 const HCIUARTSETPROTO: u32 = 0x4004_55C8;
 const HCIUARTGETDEVICE: u32 = 0x8004_55CA;
+
+const AF_BLUETOOTH: libc::c_int = 31;
+const BTPROTO_HCI: libc::c_int = 1;
+const HCIDEVUP: u32 = 0x4004_48C9;
 
 pub fn sum16(data: &[u8]) -> u16 {
     let mut pairs = data.chunks_exact(2);
@@ -794,17 +803,25 @@ fn bring_up(paths: &Paths, image: &[u8], steps: &mut Steps) -> Result<Ready, Str
 }
 
 pub fn attach(firmware: &Path, log: &mut impl FnMut(String)) -> Result<Attached, String> {
+    let image = read_firmware(firmware)?;
+    attach_image(firmware, &image, log)
+}
+
+fn attach_image(
+    firmware: &Path,
+    image: &[u8],
+    log: &mut dyn FnMut(String),
+) -> Result<Attached, String> {
     let mut steps = Steps {
         start: Instant::now(),
         log,
     };
-    let image = read_firmware(firmware)?;
     steps.say(format!(
         "{}: {} bytes, sha256 matches",
         firmware.display(),
         image.len()
     ));
-    let ready = bring_up(&Paths::brick(), &image, &mut steps)?;
+    let ready = bring_up(&Paths::brick(), image, &mut steps)?;
     let index = ready.tty.attach_h4()?;
     steps.say(format!("N_HCI with H4 on {}: hci{index}", ready.tty.name));
     Ok(Attached {
@@ -812,4 +829,97 @@ pub fn attach(firmware: &Path, log: &mut impl FnMut(String)) -> Result<Attached,
         hci: index,
         address: ready.address,
     })
+}
+
+pub fn wait_for(node: &Path, present: bool, limit: Duration) -> Option<Duration> {
+    let start = Instant::now();
+    while node.exists() != present {
+        if start.elapsed() >= limit {
+            return None;
+        }
+        sleep(HCI_POLL);
+    }
+    Some(start.elapsed())
+}
+
+pub fn hci_up(index: u16) -> Result<bool, String> {
+    let raw = unsafe {
+        libc::socket(
+            AF_BLUETOOTH,
+            libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+            BTPROTO_HCI,
+        )
+    };
+    if raw < 0 {
+        return Err(os("socket"));
+    }
+    let fd = unsafe { OwnedFd::from_raw_fd(raw) };
+    if unsafe { libc::ioctl(fd.as_raw_fd(), HCIDEVUP as _, index as libc::c_ulong) } >= 0 {
+        return Ok(false);
+    }
+    let e = io::Error::last_os_error();
+    if e.raw_os_error() == Some(libc::EALREADY) {
+        return Ok(true);
+    }
+    Err(format!("HCIDEVUP hci{index}: {e}"))
+}
+
+enum Power {
+    Off,
+    Touched,
+    On(Attached),
+}
+
+static POWER: Mutex<Power> = Mutex::new(Power::Off);
+
+pub fn power(on: bool) -> Result<(), String> {
+    let root = std::env::var_os("SLOT_ROOT").unwrap_or_else(|| "/mnt/sdcard".into());
+    let mut power = POWER.lock().unwrap_or_else(|e| e.into_inner());
+    let done = if on {
+        up(&Path::new(&root).join(FIRMWARE), &mut power)
+    } else {
+        down(&mut power)
+    };
+    if let Err(e) = &done {
+        eprintln!("slot: bt: {e}");
+    }
+    done
+}
+
+fn up(firmware: &Path, power: &mut Power) -> Result<(), String> {
+    let start = Instant::now();
+    let index = match power {
+        Power::On(attached) => attached.hci(),
+        Power::Off | Power::Touched => {
+            let image = read_firmware(firmware)?;
+            *power = Power::Touched;
+            let mut log = |line: String| eprintln!("slot: bt: {line}");
+            let attached = attach_image(firmware, &image, &mut log)?;
+            let index = attached.hci();
+            *power = Power::On(attached);
+            index
+        }
+    };
+    let node = Path::new(BLUETOOTH).join(format!("hci{index}"));
+    wait_for(&node, true, HCI_WAIT)
+        .ok_or_else(|| format!("{} absent after {} s", node.display(), HCI_WAIT.as_secs()))?;
+    let was_up = hci_up(index)?;
+    eprintln!(
+        "slot: bt: hci{index} up in {} ms{}",
+        start.elapsed().as_millis(),
+        if was_up { ", already up" } else { "" }
+    );
+    Ok(())
+}
+
+fn down(power: &mut Power) -> Result<(), String> {
+    match std::mem::replace(power, Power::Off) {
+        Power::Off => return Ok(()),
+        Power::Touched => {}
+        Power::On(attached) => drop(attached),
+    }
+    let rfkill = Rfkill::find(Path::new(RFKILL))?;
+    rfkill.power(false)?;
+    eprintln!("slot: bt: off, {}", rfkill.describe());
+    Ok(())
 }

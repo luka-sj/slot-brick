@@ -146,6 +146,8 @@ fn link_command(root: &Path, verb: &str, extra: &[String]) -> Command {
         .arg(verb)
         .args(extra)
         .env("AGS_LINK_TRACE", root.join("Logs/slotlink.log"));
+    #[cfg(feature = "brick")]
+    cmd.envs(crate::wifi::brick::link_env(root));
     cmd
 }
 

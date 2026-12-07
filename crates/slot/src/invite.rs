@@ -157,6 +157,10 @@ pub fn worth_a_look(a: &Advert, spot: &Spot, ignored: &HashSet<u16>, local_bios:
     if ignored.contains(&a.session) || a.bios_crc != local_bios {
         return false;
     }
+    #[cfg(feature = "brick")]
+    if !crate::wifi::brick::reaches(a.freq_mhz) {
+        return false;
+    }
     match spot {
         Spot::Shelf => true,
         Spot::Playing { platform, crc } => *crc == a.game_crc && *platform == a.platform,
