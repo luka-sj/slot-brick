@@ -1,8 +1,12 @@
 use crate::{Battery, Charge, DevicePlatform, LedState, Platform, RepairResult};
 use std::fs::{self, File, OpenOptions};
-use std::os::raw::{c_int, c_ulong};
+use std::os::raw::{c_int, c_long, c_ulong};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 const SYSFS: &str = "/sys";
 
@@ -26,8 +30,30 @@ const MAX_LEVEL: u32 = 255;
 
 const POWEROFF_CODE: i32 = 64;
 
+const POWER_STATE: &str = "power/state";
+
+const RFKILL: &str = "class/rfkill";
+
+const SUSPEND_ATTEMPTS: u32 = 3;
+
+const SUSPEND_PAUSE: Duration = Duration::from_secs(1);
+
+const MIN_SLEEP: Duration = Duration::from_secs(1);
+
+const CLOCK_MONOTONIC: c_int = 1;
+
+const CLOCK_BOOTTIME: c_int = 7;
+
+#[repr(C)]
+struct Timespec {
+    sec: c_long,
+    nsec: c_long,
+}
+
 extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
+    fn sync();
+    fn clock_gettime(clock: c_int, time: *mut Timespec) -> c_int;
 }
 
 pub fn backlight_level(step: u8) -> u32 {
@@ -38,6 +64,90 @@ pub fn backlight_level(step: u8) -> u32 {
     MIN_LEVEL + (step - 1) * (MAX_LEVEL - MIN_LEVEL) / (TOP_STEP - 1)
 }
 
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Suspend {
+    pub slept: Option<Duration>,
+    pub attempts: u32,
+    pub cancelled: bool,
+    pub error: Option<String>,
+}
+
+pub fn suspend(sysfs: &Path, cancel: &AtomicBool) -> Suspend {
+    let radios = block_radios(sysfs);
+    unsafe { sync() };
+    let mut report = Suspend::default();
+    for attempt in 1..=SUSPEND_ATTEMPTS {
+        if attempt > 1 {
+            thread::sleep(SUSPEND_PAUSE);
+        }
+        if cancel.load(Ordering::SeqCst) {
+            report.cancelled = true;
+            break;
+        }
+        report.attempts = attempt;
+        let before = time_suspended();
+        let written = fs::write(sysfs.join(POWER_STATE), "mem");
+        let slept = time_suspended().saturating_sub(before);
+        if slept >= MIN_SLEEP {
+            report.slept = Some(slept);
+        }
+        match written {
+            Err(e) if report.slept.is_none() => report.error = Some(e.to_string()),
+            _ => {
+                report.error = None;
+                break;
+            }
+        }
+    }
+    for radio in &radios {
+        let _ = fs::write(radio, "0");
+    }
+    report
+}
+
+fn block_radios(sysfs: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(sysfs.join(RFKILL)) else {
+        return Vec::new();
+    };
+    let mut blocked = Vec::new();
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with("rfkill") {
+            continue;
+        }
+        let soft = entry.path().join("soft");
+        let on = fs::read_to_string(&soft).is_ok_and(|s| s.trim() == "0");
+        if on && fs::write(&soft, "1").is_ok() {
+            blocked.push(soft);
+        }
+    }
+    blocked
+}
+
+fn clock(id: c_int) -> Duration {
+    let mut time = Timespec { sec: 0, nsec: 0 };
+    unsafe { clock_gettime(id, &mut time) };
+    Duration::new(time.sec as u64, time.nsec as u32)
+}
+
+fn time_suspended() -> Duration {
+    clock(CLOCK_BOOTTIME).saturating_sub(clock(CLOCK_MONOTONIC))
+}
+
+fn log_suspend(report: &Suspend) {
+    if report.cancelled {
+        eprintln!("slot: sleep: cancelled");
+    } else if let Some(slept) = report.slept {
+        eprintln!("slot: sleep: suspended {:.1} s", slept.as_secs_f64());
+    } else if let Some(e) = &report.error {
+        eprintln!(
+            "slot: sleep: kernel refused after {} attempts: {e}",
+            report.attempts
+        );
+    } else {
+        eprintln!("slot: sleep: suspended under 1 s");
+    }
+}
+
 pub struct BrickPlatform {
     inner: DevicePlatform,
     sysfs: PathBuf,
@@ -46,6 +156,8 @@ pub struct BrickPlatform {
     rumbling: bool,
     backlight_failed: bool,
     rumble_failed: bool,
+    sleeping: Option<JoinHandle<Suspend>>,
+    cancel: Arc<AtomicBool>,
 }
 
 impl BrickPlatform {
@@ -62,6 +174,8 @@ impl BrickPlatform {
             rumbling: false,
             backlight_failed: false,
             rumble_failed: false,
+            sleeping: None,
+            cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -75,6 +189,10 @@ impl BrickPlatform {
             None => "no battery".to_string(),
         };
         format!("brick backlight {}, {battery}", self.disp.display())
+    }
+
+    pub fn settle_sleep(&mut self) -> Option<Suspend> {
+        self.sleeping.take()?.join().ok()
     }
 
     fn read(&self, file: &str) -> Option<u32> {
@@ -123,6 +241,9 @@ impl BrickPlatform {
 
 impl Platform for BrickPlatform {
     fn set_backlight(&mut self, step: u8) {
+        if step > 0 {
+            self.cancel.store(true, Ordering::SeqCst);
+        }
         let args: [c_ulong; 4] = [0, c_ulong::from(backlight_level(step)), 0, 0];
         let Some(panel) = self.panel() else {
             return;
@@ -193,7 +314,25 @@ impl Platform for BrickPlatform {
         }
     }
 
-    fn sleep(&mut self) {}
+    fn sleep(&mut self) {
+        if self.sleeping.as_ref().is_some_and(|t| !t.is_finished()) {
+            return;
+        }
+        self.cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Arc::clone(&self.cancel);
+        let sysfs = self.sysfs.clone();
+        let spawned = thread::Builder::new()
+            .name("slot-sleep".to_string())
+            .spawn(move || {
+                let report = suspend(&sysfs, &cancel);
+                log_suspend(&report);
+                report
+            });
+        match spawned {
+            Ok(thread) => self.sleeping = Some(thread),
+            Err(e) => eprintln!("slot: sleep: {e}"),
+        }
+    }
 
     fn headphones(&self) -> bool {
         self.inner.headphones()

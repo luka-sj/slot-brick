@@ -1,14 +1,32 @@
 #![cfg(feature = "brick")]
 
-use slot_power::{backlight_level, BrickPlatform, Charge, Platform};
+use slot_power::{backlight_level, suspend, BrickPlatform, Charge, Platform, Suspend};
 use std::fs;
 use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::thread;
 use tempfile::TempDir;
 
 fn write(sysfs: &Path, file: &str, body: &str) {
     let path = sysfs.join(file);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, body).unwrap();
+}
+
+fn fifo(path: &Path) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    assert!(Command::new("mkfifo").arg(path).status().unwrap().success());
+}
+
+fn radios(sys: &Path) {
+    write(sys, "class/rfkill/rfkill0/soft", "0\n");
+    write(sys, "class/rfkill/rfkill1/soft", "1\n");
+}
+
+fn soft(sys: &Path, radio: &str) -> String {
+    let path = sys.join("class/rfkill").join(radio).join("soft");
+    fs::read_to_string(path).unwrap().trim().to_string()
 }
 
 fn platform(dir: &TempDir) -> BrickPlatform {
@@ -100,4 +118,111 @@ fn backlight_on_a_plain_file_does_not_panic() {
 fn backlight_without_a_device_does_not_panic() {
     let dir = TempDir::new().unwrap();
     platform(&dir).set_backlight(5);
+}
+
+#[test]
+fn suspend_blocks_the_radio_that_was_on_and_writes_mem() {
+    let dir = TempDir::new().unwrap();
+    let sys = dir.path().join("sys");
+    let wlan = sys.join("class/rfkill/rfkill0/soft");
+    fifo(&wlan);
+    write(&sys, "class/rfkill/rfkill1/soft", "1\n");
+    write(&sys, "power/state", "");
+    let run = {
+        let sys = sys.clone();
+        thread::spawn(move || suspend(&sys, &AtomicBool::new(false)))
+    };
+    fs::write(&wlan, "0\n").unwrap();
+    assert_eq!(fs::read_to_string(&wlan).unwrap(), "1");
+    assert_eq!(fs::read_to_string(&wlan).unwrap(), "0");
+    assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "mem");
+    let report = run.join().unwrap();
+    assert_eq!(
+        report,
+        Suspend {
+            attempts: 1,
+            ..Suspend::default()
+        }
+    );
+    assert_eq!(soft(&sys, "rfkill1"), "1");
+}
+
+#[test]
+fn cancelled_suspend_writes_nothing() {
+    let dir = TempDir::new().unwrap();
+    let sys = dir.path().join("sys");
+    radios(&sys);
+    write(&sys, "power/state", "");
+    let report = suspend(&sys, &AtomicBool::new(true));
+    assert_eq!(
+        report,
+        Suspend {
+            cancelled: true,
+            ..Suspend::default()
+        }
+    );
+    assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "");
+    assert_eq!(soft(&sys, "rfkill0"), "0");
+    assert_eq!(soft(&sys, "rfkill1"), "1");
+}
+
+fn assert_refused(sys: &Path) {
+    let report = suspend(sys, &AtomicBool::new(false));
+    assert_eq!(report.attempts, 3);
+    assert!(report.error.is_some());
+    assert!(!report.cancelled);
+    assert_eq!(report.slept, None);
+    assert_eq!(soft(sys, "rfkill0"), "0");
+    assert_eq!(soft(sys, "rfkill1"), "1");
+}
+
+#[test]
+fn suspend_without_a_power_state_tries_three_times() {
+    let dir = TempDir::new().unwrap();
+    let sys = dir.path().join("sys");
+    radios(&sys);
+    assert_refused(&sys);
+}
+
+#[test]
+fn suspend_on_an_unwritable_power_state_tries_three_times() {
+    let dir = TempDir::new().unwrap();
+    let sys = dir.path().join("sys");
+    radios(&sys);
+    fs::create_dir_all(sys.join("power/state")).unwrap();
+    assert_refused(&sys);
+}
+
+#[test]
+fn sleep_twice_starts_one_suspend() {
+    let dir = TempDir::new().unwrap();
+    let state = dir.path().join("sys/power/state");
+    fifo(&state);
+    let mut platform = platform(&dir);
+    platform.sleep();
+    platform.sleep();
+    assert_eq!(fs::read_to_string(&state).unwrap(), "mem");
+    assert_eq!(platform.settle_sleep().unwrap().attempts, 1);
+    assert_eq!(platform.settle_sleep(), None);
+}
+
+#[test]
+fn backlight_cancels_a_pending_suspend() {
+    let dir = TempDir::new().unwrap();
+    let sys = dir.path().join("sys");
+    let wlan = sys.join("class/rfkill/rfkill0/soft");
+    fifo(&wlan);
+    write(&sys, "power/state", "");
+    let mut platform = platform(&dir);
+    platform.sleep();
+    platform.set_backlight(5);
+    fs::write(&wlan, "1\n").unwrap();
+    assert_eq!(
+        platform.settle_sleep(),
+        Some(Suspend {
+            cancelled: true,
+            ..Suspend::default()
+        })
+    );
+    assert_eq!(fs::read_to_string(sys.join("power/state")).unwrap(), "");
 }
