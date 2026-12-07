@@ -7816,7 +7816,7 @@ impl App {
 
     pub fn led_state(&self) -> LedState {
         #[cfg(feature = "brick")]
-        if matches!(self.phase, Phase::Doze { .. }) {
+        if self.fn_muted || matches!(self.phase, Phase::Doze { .. }) {
             return LedState::Off;
         }
         let Some(b) = self.battery else {

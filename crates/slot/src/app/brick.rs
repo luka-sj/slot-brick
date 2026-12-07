@@ -1,11 +1,11 @@
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use slot_power::{LedEffect, LedSettings, LED_STEPS};
-use slot_store::{atomic_write, CONFIG_DIR};
+use slot_store::{atomic_write, SlotState, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONFIG_DIR, DIM_MAX};
 use slot_ui::{HudKind, Millis, QuickRow, QuickValue, TexId};
 
-use super::{bios_of, App, GameMenu, LinkRow, Phase};
+use super::{bios_of, up, App, GameMenu, LinkRow, Phase};
 use crate::ble::Heard;
 use crate::invite::{best_host, worth_a_look, Advert, Spot};
 use crate::invite_card::NO_NAME;
@@ -13,6 +13,9 @@ use crate::link_start::LinkFail;
 use crate::wifi::brick::{reaches, TOP_FREQ_MHZ};
 
 const LEDS_FILE: &str = "leds.txt";
+const NIGHT_FILE: &str = "night.txt";
+const NIGHT_STEPS: usize = 3;
+const NIGHT_WARMTH: u8 = 3;
 
 #[derive(Default)]
 pub struct Link {
@@ -26,15 +29,106 @@ impl Link {
     }
 }
 
+struct Day {
+    brightness: u8,
+    dim: u8,
+    blue_light: u8,
+}
+
+impl Day {
+    fn of(s: &SlotState) -> Self {
+        Day {
+            brightness: s.brightness,
+            dim: s.dim,
+            blue_light: s.blue_light,
+        }
+    }
+
+    fn text(&self) -> String {
+        format!(
+            "brightness={}\ndim={}\nblue_light={}\n",
+            self.brightness, self.dim, self.blue_light
+        )
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        let mut values = [None; 3];
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let (at, max) = match key.trim() {
+                "brightness" => (0, BRIGHTNESS_MAX),
+                "dim" => (1, DIM_MAX),
+                "blue_light" => (2, BLUE_LIGHT_MAX),
+                _ => continue,
+            };
+            values[at] = value.trim().parse().ok().filter(|v| *v <= max);
+        }
+        let [Some(brightness), Some(dim), Some(blue_light)] = values else {
+            return None;
+        };
+        Some(Day {
+            brightness,
+            dim,
+            blue_light,
+        })
+    }
+}
+
 impl App {
     pub fn set_fn_mute(&mut self, on: bool, moved: bool) {
         self.fn_muted = on;
+        if let Some(file) = self.night_file() {
+            match (on, file.exists()) {
+                (true, saved) if moved || !saved => self.begin_night(&file),
+                (false, true) => self.end_night(&file),
+                _ => {}
+            }
+        }
+        self.show_leds();
         if !moved {
             return;
         }
         let now = self.now();
         self.hud
             .show(HudKind::Volume, self.output_volume(), self.muted(), now);
+    }
+
+    fn night_file(&self) -> Option<PathBuf> {
+        Some(self.root.as_ref()?.join(CONFIG_DIR).join(NIGHT_FILE))
+    }
+
+    fn begin_night(&mut self, file: &Path) {
+        let written = atomic_write(file, Day::of(&self.state).text().as_bytes());
+        if let Err(e) = &written {
+            eprintln!("slot: night: {e}");
+        }
+        self.card_writes.wrote("night", &written);
+        if written.is_err() {
+            return;
+        }
+        for _ in 0..NIGHT_STEPS {
+            self.step_brightness(false);
+        }
+        let warmer = up(self.state.blue_light, NIGHT_WARMTH, BLUE_LIGHT_MAX);
+        self.set_level(HudKind::BlueLight, warmer);
+    }
+
+    fn end_night(&mut self, file: &Path) {
+        let text = std::fs::read_to_string(file).ok();
+        match text.as_deref().and_then(Day::parse) {
+            Some(day) => {
+                self.state.dim = day.dim;
+                self.set_level(HudKind::Brightness, day.brightness);
+                self.set_level(HudKind::BlueLight, day.blue_light);
+                self.persist();
+            }
+            None => eprintln!("slot: night: {} unreadable", file.display()),
+        }
+        if let Err(e) = std::fs::remove_file(file) {
+            eprintln!("slot: night: {e}");
+        }
     }
 
     pub fn brick_link_lines(&self) -> Option<Vec<String>> {
