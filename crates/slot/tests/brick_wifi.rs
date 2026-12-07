@@ -99,11 +99,14 @@ fn signal_poll_without_an_rssi_gives_nothing() {
 }
 
 #[test]
-fn the_brick_hides_check_for_updates() {
+fn the_brick_shows_check_for_updates() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let a = App::boot(d.path());
     let hidden = a.hidden_rows();
-    assert!(hidden.contains(&QuickRow::CheckUpdates));
+    assert!(
+        !hidden.contains(&QuickRow::CheckUpdates),
+        "Check for Updates is hidden"
+    );
     assert!(!hidden.contains(&QuickRow::Wifi), "Wi-Fi is hidden");
     assert!(!hidden.contains(&QuickRow::Network), "Network is hidden");
 }

@@ -610,6 +610,7 @@ impl Frontend {
             .set_wifi_probe(std::path::PathBuf::from("/sys/class/net/wlan0"));
         session.app_mut().connect_wifi();
         session.app_mut().require_fetch_faces();
+        #[cfg(not(feature = "brick"))]
         if let (Some(target), Some(version)) = (
             crate::baseos::var("BASEOS_TARGET"),
             crate::baseos::var("BASEOS_VERSION"),

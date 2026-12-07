@@ -7,8 +7,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
+#[cfg(feature = "brick")]
+pub mod brick;
+#[cfg(feature = "brick")]
+pub use brick::{stage, LATEST, RELEASES, REQUIRED};
+
 pub const STAGING: &str = "System.new";
 pub const MANIFEST: &str = ".manifest";
+#[cfg(not(feature = "brick"))]
 const REQUIRED: [&str; 5] = [
     "slot",
     "launch_frontend.sh",
@@ -58,11 +64,13 @@ pub enum UpdateFail {
 pub enum Device {
     H700,
     RgDsPlus,
+    Brick,
 }
 
 impl Device {
     pub fn of_target(target: &str) -> Device {
         match target {
+            _ if cfg!(feature = "brick") => Device::Brick,
             "rgdsplus" => Device::RgDsPlus,
             _ => Device::H700,
         }
@@ -72,6 +80,7 @@ impl Device {
         match self {
             Device::H700 => "h700",
             Device::RgDsPlus => "rgdsplus",
+            Device::Brick => "brick",
         }
     }
 }
@@ -85,7 +94,7 @@ pub fn parse_release(json: &str, device: Device) -> Result<Release, UpdateFail> 
         .to_string();
     let tag = stable["tag"].as_str().ok_or(UpdateFail::Bad)?;
     let asset = match device {
-        Device::H700 => stable,
+        Device::H700 | Device::Brick => stable,
         Device::RgDsPlus => &stable["rgdsplus"],
     };
     let zip = asset["zip"].as_str().ok_or(UpdateFail::Bad)?;
@@ -161,6 +170,7 @@ pub fn verify(bytes: &[u8], release: &Release) -> Result<(), UpdateFail> {
     }
 }
 
+#[cfg(not(feature = "brick"))]
 pub fn stage(root: &Path, zip: &[u8]) -> Result<(), UpdateFail> {
     let dir = root.join(STAGING);
     let _ = std::fs::remove_dir_all(&dir);
@@ -303,7 +313,9 @@ impl<R: Read> Read for Stoppable<R> {
 }
 
 pub const WIFI_CONF: &str = "Config/wifi.conf";
+#[cfg(not(feature = "brick"))]
 pub const LATEST: &str = "https://slot-cfw.fyi/versions.json";
+#[cfg(not(feature = "brick"))]
 const RELEASES: &str = "https://github.com/slot-cfw/slot/releases/download";
 const BASEOS_RELEASES: &str = "https://github.com/pvaibhav/BaseOS/releases/download";
 
@@ -378,6 +390,7 @@ pub fn check_with(
     };
     let baseos = running
         .baseos
+        .filter(|_| !cfg!(feature = "brick"))
         .and_then(|(target, version)| parse_baseos(&body, target, version));
     let offers: Vec<Release> = std::iter::once(slot)
         .chain(baseos)

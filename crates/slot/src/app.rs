@@ -3802,9 +3802,6 @@ impl App {
         if self.wifi_probe.is_some() {
             hidden.extend([QuickRow::Network, QuickRow::Wifi]);
         }
-        if cfg!(feature = "brick") {
-            hidden.push(QuickRow::CheckUpdates);
-        }
         if self.state.wifi_off {
             hidden.push(QuickRow::Networks);
         }

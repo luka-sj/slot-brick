@@ -35,6 +35,8 @@ pub fn run() {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(CARD));
     #[cfg(feature = "brick")]
+    slot::update::brick::tidy(&root);
+    #[cfg(feature = "brick")]
     slot::brick::wait_for_gpu();
     let opened: Result<Box<dyn Surface>, _> = match slot::baseos::var("BASEOS_PLATFORM").as_deref()
     {
@@ -158,6 +160,8 @@ pub fn run() {
         }
         if frontend.relaunching() {
             frontend.relaunch();
+            #[cfg(feature = "brick")]
+            slot::update::brick::relaunch();
             return;
         }
         if frontend.repairing() {
@@ -254,6 +258,8 @@ pub fn run() {
             drawn = true;
             slot::boot_time::mark("first frame");
             trace_first_frame();
+            #[cfg(feature = "brick")]
+            slot::update::brick::settle(&root);
         }
         if let Some(left) = MIN_FRAME.checked_sub(began.elapsed()) {
             std::thread::sleep(left);
