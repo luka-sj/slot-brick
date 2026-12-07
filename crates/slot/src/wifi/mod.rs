@@ -1,4 +1,6 @@
 pub mod attempt;
+#[cfg(feature = "brick")]
+pub mod brick;
 mod fake;
 pub mod sp;
 mod worker;

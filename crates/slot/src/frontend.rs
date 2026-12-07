@@ -1633,8 +1633,11 @@ fn wifi_worker(root: &std::path::Path) -> crate::wifi::Wifi {
 }
 
 #[cfg(feature = "brick")]
-fn wifi_worker(_root: &std::path::Path) -> crate::wifi::Wifi {
-    crate::wifi::Wifi::spawn(Box::new(crate::wifi::Fake::new(vec![], &[])))
+fn wifi_worker(root: &std::path::Path) -> crate::wifi::Wifi {
+    crate::wifi::Wifi::spawn(Box::new(crate::wifi::sp::Wpa::new(
+        crate::wifi::brick::BrickRun::new(root),
+        root.to_path_buf(),
+    )))
 }
 
 #[cfg(not(feature = "device"))]

@@ -327,9 +327,14 @@ pub fn signal_bars(rssi: i32) -> u8 {
     }
 }
 
-#[cfg(feature = "device")]
+#[cfg(all(feature = "device", not(feature = "brick")))]
 pub fn wifi_rssi() -> Option<i32> {
     parse_rssi(&std::fs::read_to_string("/proc/net/rtl8821cs/wlan0/rx_signal").ok()?)
+}
+
+#[cfg(feature = "brick")]
+pub fn wifi_rssi() -> Option<i32> {
+    crate::wifi::brick::rssi()
 }
 
 #[cfg(not(feature = "device"))]

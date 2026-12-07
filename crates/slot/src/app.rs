@@ -3802,6 +3802,9 @@ impl App {
         if self.wifi_probe.is_some() {
             hidden.extend([QuickRow::Network, QuickRow::Wifi]);
         }
+        if cfg!(feature = "brick") {
+            hidden.push(QuickRow::CheckUpdates);
+        }
         if self.state.wifi_off {
             hidden.push(QuickRow::Networks);
         }
@@ -16235,6 +16238,7 @@ fn ff_next(from: u8, right: bool) -> u8 {
 }
 
 fn clock_screen(utc: i64, state: &SlotState, networked: bool, from_menu: bool) -> Phase {
+    let networked = networked && !cfg!(feature = "brick");
     Phase::SetClock {
         picker: ClockPicker::new(utc, state.zone, state.clock_24h)
             .with_network_time(networked.then_some(state.network_time)),
