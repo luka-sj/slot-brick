@@ -1,12 +1,17 @@
 #![cfg(feature = "brick")]
 
-use slot_power::{backlight_level, suspend, BrickPlatform, Charge, Platform, Suspend};
+use slot_power::{
+    backlight_level, suspend, BrickPlatform, Charge, Platform, Suspend, SUSPEND_ATTEMPTS,
+};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::thread;
+use std::time::Duration;
 use tempfile::TempDir;
+
+const PAUSE: Duration = Duration::from_millis(1);
 
 fn write(sysfs: &Path, file: &str, body: &str) {
     let path = sysfs.join(file);
@@ -130,7 +135,7 @@ fn suspend_blocks_the_radio_that_was_on_and_writes_mem() {
     write(&sys, "power/state", "");
     let run = {
         let sys = sys.clone();
-        thread::spawn(move || suspend(&sys, &AtomicBool::new(false)))
+        thread::spawn(move || suspend(&sys, &AtomicBool::new(false), PAUSE))
     };
     fs::write(&wlan, "0\n").unwrap();
     assert_eq!(fs::read_to_string(&wlan).unwrap(), "1");
@@ -153,7 +158,7 @@ fn cancelled_suspend_writes_nothing() {
     let sys = dir.path().join("sys");
     radios(&sys);
     write(&sys, "power/state", "");
-    let report = suspend(&sys, &AtomicBool::new(true));
+    let report = suspend(&sys, &AtomicBool::new(true), PAUSE);
     assert_eq!(
         report,
         Suspend {
@@ -167,8 +172,8 @@ fn cancelled_suspend_writes_nothing() {
 }
 
 fn assert_refused(sys: &Path) {
-    let report = suspend(sys, &AtomicBool::new(false));
-    assert_eq!(report.attempts, 3);
+    let report = suspend(sys, &AtomicBool::new(false), PAUSE);
+    assert_eq!(report.attempts, SUSPEND_ATTEMPTS);
     assert!(report.error.is_some());
     assert!(!report.cancelled);
     assert_eq!(report.slept, None);
@@ -177,7 +182,7 @@ fn assert_refused(sys: &Path) {
 }
 
 #[test]
-fn suspend_without_a_power_state_tries_three_times() {
+fn suspend_without_a_power_state_tries_every_attempt() {
     let dir = TempDir::new().unwrap();
     let sys = dir.path().join("sys");
     radios(&sys);
@@ -185,7 +190,7 @@ fn suspend_without_a_power_state_tries_three_times() {
 }
 
 #[test]
-fn suspend_on_an_unwritable_power_state_tries_three_times() {
+fn suspend_on_an_unwritable_power_state_tries_every_attempt() {
     let dir = TempDir::new().unwrap();
     let sys = dir.path().join("sys");
     radios(&sys);

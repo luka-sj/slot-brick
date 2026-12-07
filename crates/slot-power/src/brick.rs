@@ -34,7 +34,7 @@ const POWER_STATE: &str = "power/state";
 
 const RFKILL: &str = "class/rfkill";
 
-const SUSPEND_ATTEMPTS: u32 = 3;
+pub const SUSPEND_ATTEMPTS: u32 = 15;
 
 const SUSPEND_PAUSE: Duration = Duration::from_secs(1);
 
@@ -72,13 +72,13 @@ pub struct Suspend {
     pub error: Option<String>,
 }
 
-pub fn suspend(sysfs: &Path, cancel: &AtomicBool) -> Suspend {
+pub fn suspend(sysfs: &Path, cancel: &AtomicBool, pause: Duration) -> Suspend {
     let radios = block_radios(sysfs);
     unsafe { sync() };
     let mut report = Suspend::default();
     for attempt in 1..=SUSPEND_ATTEMPTS {
         if attempt > 1 {
-            thread::sleep(SUSPEND_PAUSE);
+            thread::sleep(pause);
         }
         if cancel.load(Ordering::SeqCst) {
             report.cancelled = true;
@@ -137,7 +137,11 @@ fn log_suspend(report: &Suspend) {
     if report.cancelled {
         eprintln!("slot: sleep: cancelled");
     } else if let Some(slept) = report.slept {
-        eprintln!("slot: sleep: suspended {:.1} s", slept.as_secs_f64());
+        eprintln!(
+            "slot: sleep: suspended {:.1} s on attempt {}",
+            slept.as_secs_f64(),
+            report.attempts
+        );
     } else if let Some(e) = &report.error {
         eprintln!(
             "slot: sleep: kernel refused after {} attempts: {e}",
@@ -324,7 +328,7 @@ impl Platform for BrickPlatform {
         let spawned = thread::Builder::new()
             .name("slot-sleep".to_string())
             .spawn(move || {
-                let report = suspend(&sysfs, &cancel);
+                let report = suspend(&sysfs, &cancel, SUSPEND_PAUSE);
                 log_suspend(&report);
                 report
             });
