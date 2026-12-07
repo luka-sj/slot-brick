@@ -16,6 +16,8 @@ pub mod bootlogo;
 pub mod box_art;
 #[cfg(feature = "brick")]
 pub mod brick;
+#[cfg(feature = "brick")]
+pub mod brick_bt;
 pub mod build_info;
 pub mod cable;
 pub mod card_log;
