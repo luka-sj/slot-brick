@@ -679,6 +679,7 @@ tasks:
     vars:
       TAG: v{{.VERSION}}
       REPO: luka-sj/slot-brick
+      BRANCH: brick-1.16
       SHA:
         sh: git rev-parse HEAD
       NOTES: dist-brick/notes-v{{.VERSION}}.md
@@ -688,8 +689,8 @@ tasks:
     preconditions:
       - sh: '{{if regexMatch "^[0-9]+([.][0-9]+)+$" .VERSION}}true{{else}}false{{end}}'
         msg: VERSION must be dot-separated numbers, eg 1.16.0.1
-      - sh: test "$(git symbolic-ref -q --short HEAD)" = main
-        msg: Release from main
+      - sh: test "$(git symbolic-ref -q --short HEAD)" = {{.BRANCH}}
+        msg: Release from {{.BRANCH}}
       - sh: test -z "$(git status --porcelain)"
         msg: The working tree has changes, commit them first
       - sh: '! git rev-parse -q --verify "refs/tags/{{.TAG}}" >/dev/null'
@@ -711,7 +712,7 @@ tasks:
         test "$(git rev-parse HEAD)" = "{{.SHA}}"
         test -z "$(git status --porcelain)"
         cmds='git tag -a {{.TAG}} -m "slot-brick {{.TAG}}" {{.SHA}}
-        git push --atomic origin main {{.TAG}}
+        git push --atomic origin {{.BRANCH}} {{.TAG}}
         gh release create {{.TAG}} -R {{.REPO}} dist-brick/slot-v{{.VERSION}}-brick.zip dist-brick/versions.json --title {{.TAG}} --notes-file {{.NOTES}} --verify-tag --latest'
         printf '%s\n' "$cmds"
         if [ "{{.PUBLISH}}" = yes ]; then
