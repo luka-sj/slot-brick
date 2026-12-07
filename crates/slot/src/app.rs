@@ -3063,9 +3063,13 @@ impl App {
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => None,
             #[cfg(feature = "brick")]
-            QuickRow::Leds | QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => {
-                self.led_value(row)
-            }
+            QuickRow::Leds
+            | QuickRow::LedPower
+            | QuickRow::LedBrightness
+            | QuickRow::LedEffect
+            | QuickRow::LedTop
+            | QuickRow::LedButtons
+            | QuickRow::LedShoulders => self.led_value(row),
         }
     }
 
@@ -6707,9 +6711,13 @@ impl App {
             | QuickRow::ScGuide
             | QuickRow::LidOff => {}
             #[cfg(feature = "brick")]
-            QuickRow::Leds | QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => {
-                self.open_led_row(row)
-            }
+            QuickRow::Leds
+            | QuickRow::LedPower
+            | QuickRow::LedBrightness
+            | QuickRow::LedEffect
+            | QuickRow::LedTop
+            | QuickRow::LedButtons
+            | QuickRow::LedShoulders => self.open_led_row(row),
         }
     }
 
@@ -7048,9 +7056,13 @@ impl App {
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
             #[cfg(feature = "brick")]
-            QuickRow::Leds | QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => {
-                return self.step_leds(row, right)
-            }
+            QuickRow::Leds
+            | QuickRow::LedPower
+            | QuickRow::LedBrightness
+            | QuickRow::LedEffect
+            | QuickRow::LedTop
+            | QuickRow::LedButtons
+            | QuickRow::LedShoulders => return self.step_leds(row, right),
         }
         self.persist();
     }

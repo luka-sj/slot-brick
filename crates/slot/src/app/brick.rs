@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use slot_power::{LedEffect, LedSettings, LED_STEPS};
+use slot_power::{LedColour, LedEffect, LedSettings, LED_STEPS};
 use slot_store::{atomic_write, SlotState, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONFIG_DIR, DIM_MAX};
 use slot_ui::{HudKind, Millis, QuickRow, QuickValue, TexId};
 
@@ -216,6 +216,9 @@ impl App {
                 LedEffect::Static => QuickValue::Static,
                 LedEffect::Breathing => QuickValue::Breathing,
             }),
+            QuickRow::LedTop => Some(colour_value(leds.top)),
+            QuickRow::LedButtons => Some(colour_value(leds.buttons)),
+            QuickRow::LedShoulders => Some(colour_value(leds.shoulders)),
             _ => None,
         }
     }
@@ -243,6 +246,9 @@ impl App {
                     LedEffect::Breathing => LedEffect::Static,
                 };
             }
+            (QuickRow::LedTop, _) => leds.top = cycle_colour(leds.top, right),
+            (QuickRow::LedButtons, _) => leds.buttons = cycle_colour(leds.buttons, right),
+            (QuickRow::LedShoulders, _) => leds.shoulders = cycle_colour(leds.shoulders, right),
             _ => return,
         }
         if leds == self.brick_leds {
@@ -274,4 +280,31 @@ impl App {
             since: self.now(),
         });
     }
+}
+
+fn colour_value(colour: LedColour) -> QuickValue {
+    match colour {
+        LedColour::Off => QuickValue::Off,
+        LedColour::Battery => QuickValue::Battery,
+        LedColour::White => QuickValue::White,
+        LedColour::Red => QuickValue::Red,
+        LedColour::Orange => QuickValue::Orange,
+        LedColour::Yellow => QuickValue::Yellow,
+        LedColour::Green => QuickValue::Green,
+        LedColour::Cyan => QuickValue::Cyan,
+        LedColour::Blue => QuickValue::Blue,
+        LedColour::Purple => QuickValue::Purple,
+        LedColour::Pink => QuickValue::Pink,
+    }
+}
+
+fn cycle_colour(colour: LedColour, right: bool) -> LedColour {
+    let choices = LedColour::ALL;
+    let at = choices.iter().position(|&c| c == colour).unwrap_or(0);
+    let n = choices.len();
+    choices[if right {
+        (at + 1) % n
+    } else {
+        (at + n - 1) % n
+    }]
 }

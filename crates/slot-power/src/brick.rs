@@ -2,7 +2,7 @@ mod leds;
 
 use crate::{Battery, Charge, DevicePlatform, LedState, Platform, RepairResult};
 use leds::LedAnim;
-pub use leds::{led_colour, led_writes, LedEffect, LedSettings, LED_STEPS};
+pub use leds::{led_colour, led_writes, LedColour, LedEffect, LedSettings, LED_STEPS};
 use std::fs::{self, File, OpenOptions};
 use std::os::raw::{c_int, c_long, c_ulong};
 use std::os::unix::io::AsRawFd;

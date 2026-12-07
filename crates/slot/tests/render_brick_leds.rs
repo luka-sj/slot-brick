@@ -99,6 +99,9 @@ fn the_main_menu_and_the_leds_page_open_at_1024_by_768() {
             Some(QuickValue::On),
             Some(QuickValue::Level7),
             Some(QuickValue::Static),
+            Some(QuickValue::Off),
+            Some(QuickValue::Battery),
+            Some(QuickValue::Off),
         ]
     );
     shot(&mut f, &mut c, "brick-leds-page-1024x768");
@@ -109,4 +112,23 @@ fn the_main_menu_and_the_leds_page_open_at_1024_by_768() {
         Some(QuickValue::Breathing)
     );
     shot(&mut f, &mut c, "brick-leds-page-breathing-1024x768");
+    go_to(&mut f, &mut input, QuickRow::LedTop);
+    for _ in 0..9 {
+        tap(&mut f, &mut input, Btn::Right);
+    }
+    assert_eq!(
+        f.app().quick_value(QuickRow::LedTop),
+        Some(QuickValue::Purple)
+    );
+    shot(&mut f, &mut c, "brick-leds-page-top-purple-1024x768");
+    go_to(&mut f, &mut input, QuickRow::LedShoulders);
+    for _ in 0..2 {
+        tap(&mut f, &mut input, Btn::Left);
+    }
+    assert_eq!(
+        f.app().quick_value(QuickRow::LedShoulders),
+        Some(QuickValue::Purple)
+    );
+    shows_all(&f, QuickRow::LedShoulders, &QuickRow::LEDS);
+    shot(&mut f, &mut c, "brick-leds-page-shoulders-1024x768");
 }

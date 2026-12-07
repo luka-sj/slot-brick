@@ -15,6 +15,10 @@ use slot_store::{read_slot_state, write_slot_state};
 use slot_ui::Icon;
 use tempfile::TempDir;
 
+const GREEN: &str = "00FF00 ";
+
+const BLACK: &str = "000000 ";
+
 struct Rig {
     root: TempDir,
     sys: TempDir,
@@ -68,6 +72,10 @@ impl Rig {
     }
 
     fn buttons(&self) -> [String; 2] {
+        [self.led("effect_rgb_hex_f1"), self.led("effect_rgb_hex_f2")]
+    }
+
+    fn effects(&self) -> [String; 2] {
         [self.led("effect_f1"), self.led("effect_f2")]
     }
 
@@ -95,7 +103,7 @@ fn volume_hud(a: &App, muted: bool) -> Icon {
 fn flipping_up_dims_three_steps_warms_by_three_darkens_the_leds_and_mutes() {
     let rig = Rig::new(6, 0, 2);
     let mut a = rig.boot();
-    assert_eq!(rig.buttons(), ["4", "4"]);
+    assert_eq!(rig.buttons(), [GREEN, GREEN]);
     a.set_fn_mute(true, true);
     assert_eq!(levels(&a), (3, 0, 5));
     assert_eq!(rig.saved(&a), (3, 0, 5));
@@ -104,7 +112,7 @@ fn flipping_up_dims_three_steps_warms_by_three_darkens_the_leds_and_mutes() {
         Some("brightness=6\ndim=0\nblue_light=2\n")
     );
     assert_eq!(a.led_state(), LedState::Off);
-    assert_eq!(rig.buttons(), ["0", "0"]);
+    assert_eq!(rig.buttons(), [BLACK, BLACK]);
     assert!(a.muted());
     assert_eq!(a.hud_icon(), volume_hud(&a, true));
 }
@@ -182,7 +190,7 @@ fn flipping_back_restores_the_exact_day_values_and_removes_the_file() {
     assert!(!a.muted());
     assert_eq!(a.hud_icon(), volume_hud(&a, false));
     assert_eq!(a.led_state(), LedState::Running);
-    assert_eq!(rig.buttons(), ["4", "4"]);
+    assert_eq!(rig.buttons(), [GREEN, GREEN]);
 }
 
 #[test]
@@ -194,13 +202,17 @@ fn the_leds_come_back_with_their_own_settings_after_flipping_back() {
     )
     .unwrap();
     let mut a = rig.boot();
-    assert_eq!(rig.buttons(), ["2", "2"]);
+    assert_eq!(rig.effects(), ["2", "2"]);
     a.set_fn_mute(true, true);
-    assert_eq!(rig.buttons(), ["0", "0"]);
+    assert_eq!(rig.buttons(), [BLACK, BLACK]);
     a.tick_ms(30_000);
-    assert_eq!(rig.buttons(), ["0", "0"], "a charge poll relit the LEDs");
+    assert_eq!(
+        rig.buttons(),
+        [BLACK, BLACK],
+        "a charge poll relit the LEDs"
+    );
     a.set_fn_mute(false, true);
-    assert_eq!(rig.buttons(), ["2", "2"]);
+    assert_eq!(rig.effects(), ["2", "2"]);
     assert_eq!(rig.led("max_scale_f1f2"), "30");
     assert_eq!(rig.led("effect_cycles_f1"), "-1");
     assert_eq!(
@@ -220,7 +232,7 @@ fn leds_set_off_stay_off_after_flipping_back() {
     let mut a = rig.boot();
     a.set_fn_mute(true, true);
     a.set_fn_mute(false, true);
-    assert_eq!(rig.buttons(), ["0", "0"]);
+    assert_eq!(rig.buttons(), [BLACK, BLACK]);
 }
 
 #[test]
@@ -233,7 +245,7 @@ fn starting_flipped_with_the_file_keeps_the_saved_night_values() {
     assert_eq!(levels(&a), (2, 0, 6));
     assert!(a.muted());
     assert_eq!(a.hud_icon(), before);
-    assert_eq!(rig.buttons(), ["0", "0"]);
+    assert_eq!(rig.buttons(), [BLACK, BLACK]);
     assert_eq!(
         rig.day().as_deref(),
         Some("brightness=5\ndim=0\nblue_light=3\n")
@@ -252,7 +264,7 @@ fn starting_flipped_without_the_file_turns_night_mode_on_without_a_hud() {
     assert_eq!(levels(&a), (2, 0, 6));
     assert_eq!(a.hud_icon(), before);
     assert!(a.muted());
-    assert_eq!(rig.buttons(), ["0", "0"]);
+    assert_eq!(rig.buttons(), [BLACK, BLACK]);
     assert_eq!(
         rig.day().as_deref(),
         Some("brightness=5\ndim=0\nblue_light=3\n")
@@ -272,7 +284,7 @@ fn starting_with_the_switch_down_and_the_file_brings_the_day_values_back() {
     assert_eq!(rig.day(), None);
     assert_eq!(a.hud_icon(), before);
     assert!(!a.muted());
-    assert_eq!(rig.buttons(), ["4", "4"]);
+    assert_eq!(rig.buttons(), [GREEN, GREEN]);
 }
 
 #[test]
@@ -283,7 +295,7 @@ fn starting_with_the_switch_down_and_no_file_changes_nothing() {
     assert_eq!(levels(&a), (4, 0, 2));
     assert_eq!(rig.day(), None);
     assert!(!a.muted());
-    assert_eq!(rig.buttons(), ["4", "4"]);
+    assert_eq!(rig.buttons(), [GREEN, GREEN]);
 }
 
 #[test]

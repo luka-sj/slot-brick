@@ -14,8 +14,8 @@ mod sim;
 
 #[cfg(feature = "brick")]
 pub use brick::{
-    backlight_level, led_colour, led_writes, suspend, BrickPlatform, LedEffect, LedSettings,
-    Suspend, LED_STEPS, SUSPEND_ATTEMPTS,
+    backlight_level, led_colour, led_writes, suspend, BrickPlatform, LedColour, LedEffect,
+    LedSettings, Suspend, LED_STEPS, SUSPEND_ATTEMPTS,
 };
 pub use device::{
     card_kernel_lines, card_mount_in, has_bit, motor_change, read_only, read_only_in,

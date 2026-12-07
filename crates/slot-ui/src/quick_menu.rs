@@ -154,11 +154,17 @@ pub enum QuickRow {
     LedBrightness,
     #[cfg(feature = "brick")]
     LedEffect,
+    #[cfg(feature = "brick")]
+    LedTop,
+    #[cfg(feature = "brick")]
+    LedButtons,
+    #[cfg(feature = "brick")]
+    LedShoulders,
 }
 
 impl QuickRow {
     pub const ALL: [QuickRow;
-        135 + cfg!(feature = "nds") as usize + 4 * cfg!(feature = "brick") as usize] = [
+        135 + cfg!(feature = "nds") as usize + 7 * cfg!(feature = "brick") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -304,6 +310,12 @@ impl QuickRow {
         QuickRow::LedBrightness,
         #[cfg(feature = "brick")]
         QuickRow::LedEffect,
+        #[cfg(feature = "brick")]
+        QuickRow::LedTop,
+        #[cfg(feature = "brick")]
+        QuickRow::LedButtons,
+        #[cfg(feature = "brick")]
+        QuickRow::LedShoulders,
     ];
 
     pub const MAIN: [QuickRow; 6 + cfg!(feature = "brick") as usize] = [
@@ -514,10 +526,13 @@ impl QuickRow {
     ];
 
     #[cfg(feature = "brick")]
-    pub const LEDS: [QuickRow; 3] = [
+    pub const LEDS: [QuickRow; 6] = [
         QuickRow::LedPower,
         QuickRow::LedBrightness,
         QuickRow::LedEffect,
+        QuickRow::LedTop,
+        QuickRow::LedButtons,
+        QuickRow::LedShoulders,
     ];
 
     pub fn index(self) -> usize {
@@ -622,7 +637,12 @@ impl QuickRow {
             | QuickRow::Stretch
             | QuickRow::Blending => &QuickRow::PLAY_SCREEN,
             #[cfg(feature = "brick")]
-            QuickRow::LedPower | QuickRow::LedBrightness | QuickRow::LedEffect => &QuickRow::LEDS,
+            QuickRow::LedPower
+            | QuickRow::LedBrightness
+            | QuickRow::LedEffect
+            | QuickRow::LedTop
+            | QuickRow::LedButtons
+            | QuickRow::LedShoulders => &QuickRow::LEDS,
             _ => &QuickRow::MAIN,
         }
     }
@@ -853,6 +873,12 @@ impl QuickRow {
             QuickRow::LedBrightness => "Brightness",
             #[cfg(feature = "brick")]
             QuickRow::LedEffect => "Effect",
+            #[cfg(feature = "brick")]
+            QuickRow::LedTop => "Top",
+            #[cfg(feature = "brick")]
+            QuickRow::LedButtons => "Buttons",
+            #[cfg(feature = "brick")]
+            QuickRow::LedShoulders => "Shoulders",
         }
     }
 
@@ -1044,10 +1070,30 @@ pub enum QuickValue {
     Static,
     #[cfg(feature = "brick")]
     Breathing,
+    #[cfg(feature = "brick")]
+    Battery,
+    #[cfg(feature = "brick")]
+    White,
+    #[cfg(feature = "brick")]
+    Red,
+    #[cfg(feature = "brick")]
+    Orange,
+    #[cfg(feature = "brick")]
+    Yellow,
+    #[cfg(feature = "brick")]
+    Green,
+    #[cfg(feature = "brick")]
+    Cyan,
+    #[cfg(feature = "brick")]
+    Blue,
+    #[cfg(feature = "brick")]
+    Purple,
+    #[cfg(feature = "brick")]
+    Pink,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 57 + 2 * cfg!(feature = "brick") as usize] = [
+    pub const ALL: [QuickValue; 57 + 12 * cfg!(feature = "brick") as usize] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1109,6 +1155,26 @@ impl QuickValue {
         QuickValue::Static,
         #[cfg(feature = "brick")]
         QuickValue::Breathing,
+        #[cfg(feature = "brick")]
+        QuickValue::Battery,
+        #[cfg(feature = "brick")]
+        QuickValue::White,
+        #[cfg(feature = "brick")]
+        QuickValue::Red,
+        #[cfg(feature = "brick")]
+        QuickValue::Orange,
+        #[cfg(feature = "brick")]
+        QuickValue::Yellow,
+        #[cfg(feature = "brick")]
+        QuickValue::Green,
+        #[cfg(feature = "brick")]
+        QuickValue::Cyan,
+        #[cfg(feature = "brick")]
+        QuickValue::Blue,
+        #[cfg(feature = "brick")]
+        QuickValue::Purple,
+        #[cfg(feature = "brick")]
+        QuickValue::Pink,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1206,6 +1272,26 @@ impl QuickValue {
             QuickValue::Static => "Static",
             #[cfg(feature = "brick")]
             QuickValue::Breathing => "Breathing",
+            #[cfg(feature = "brick")]
+            QuickValue::Battery => "Battery",
+            #[cfg(feature = "brick")]
+            QuickValue::White => "White",
+            #[cfg(feature = "brick")]
+            QuickValue::Red => "Red",
+            #[cfg(feature = "brick")]
+            QuickValue::Orange => "Orange",
+            #[cfg(feature = "brick")]
+            QuickValue::Yellow => "Yellow",
+            #[cfg(feature = "brick")]
+            QuickValue::Green => "Green",
+            #[cfg(feature = "brick")]
+            QuickValue::Cyan => "Cyan",
+            #[cfg(feature = "brick")]
+            QuickValue::Blue => "Blue",
+            #[cfg(feature = "brick")]
+            QuickValue::Purple => "Purple",
+            #[cfg(feature = "brick")]
+            QuickValue::Pink => "Pink",
         }
     }
 
