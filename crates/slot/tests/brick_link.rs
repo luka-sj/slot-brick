@@ -10,13 +10,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slot::app::{App, GameMenu, LinkRow, Phase};
-use slot::ble::{BleWant, FakeBle, FakeBleRemote, Heard};
+use slot::ble::{Ble, BleWant, FakeBle, FakeBleRemote, Heard};
 use slot::brick_bt::{power, read_firmware, FIRMWARE_LEN};
-use slot::invite::{best_host, worth_a_look, Advert, Spot};
+use slot::invite::{best_host, worth_a_look, Advert, Spot, NAME_WAIT_MS};
 use slot::link_kind::LinkKind;
 use slot::link_net::{Cancel, TcpLink};
 use slot::link_radio::{HostAp, RadioJob, RadioJobs, RadioRole};
-use slot::link_start::{LinkStarter, LinkStep};
+use slot::link_start::{LinkFail, LinkStarter, LinkStep};
 use slot::wifi::brick::{link_env, reaches};
 use slot_input::{Action, Btn};
 use slot_store::{Core, Platform};
@@ -219,22 +219,29 @@ fn waiting(app: &App) -> bool {
     )
 }
 
-#[test]
-fn join_passes_over_a_5_ghz_host_and_joins_a_2_4_ghz_one() {
-    let (mut app, d, ble, roles) = playing();
+fn press_join(app: &mut App) {
     app.apply(Action::GameMenu);
     app.apply(Action::GbaDown(Btn::Right));
     app.apply(Action::GbaDown(Btn::A));
+}
+
+fn failed(app: &App) -> Option<(LinkRow, LinkFail)> {
+    match app.game_menu() {
+        Some(GameMenu::Failed { role, fail, .. }) => Some((role, fail)),
+        _ => None,
+    }
+}
+
+const FIVE_GHZ_SAID: &str =
+    "is hosting on 5 GHz, which the Brick can't join. Host the game and they can join you.";
+
+#[test]
+fn join_takes_a_2_4_ghz_host_over_a_stronger_5_ghz_one() {
+    let (mut app, d, ble, roles) = playing();
+    press_join(&mut app);
     assert_eq!(ble.wants().last(), Some(&BleWant::Listen));
     assert!(waiting(&app), "Join did not wait: {:?}", app.game_menu());
     ble.hear(common::heard_host(&d, "Emerald", 5, FIVE, -30));
-    idle(&mut app, 200);
-    assert!(
-        waiting(&app),
-        "a 5 GHz host moved the menu: {:?}",
-        app.game_menu()
-    );
-    assert!(roles.lock().unwrap().is_empty(), "a 5 GHz host was joined");
     ble.hear(common::heard_host(&d, "Emerald", 2, TWO, -70));
     assert!(
         pump(&mut app, |_| !roles.lock().unwrap().is_empty()),
@@ -242,6 +249,169 @@ fn join_passes_over_a_5_ghz_host_and_joins_a_2_4_ghz_one() {
     );
     assert_eq!(*roles.lock().unwrap(), vec![RadioRole::Join(TWO)]);
     assert_eq!(app.join_target(), Some(TWO));
+    assert_eq!(failed(&app), None);
+    assert_eq!(app.brick_link_lines(), None);
+}
+
+#[test]
+fn join_with_only_a_2_4_ghz_host_joins_it() {
+    let (mut app, d, ble, roles) = playing();
+    press_join(&mut app);
+    ble.hear(common::heard_host(&d, "Emerald", 2, TWO, -70));
+    assert!(
+        pump(&mut app, |_| !roles.lock().unwrap().is_empty()),
+        "the 2.4 GHz host was never joined"
+    );
+    assert_eq!(*roles.lock().unwrap(), vec![RadioRole::Join(TWO)]);
+    assert_eq!(failed(&app), None);
+}
+
+#[test]
+fn join_with_only_a_5_ghz_host_names_it_and_says_to_host_at_once() {
+    let (mut app, d, ble, roles) = playing();
+    press_join(&mut app);
+    assert!(waiting(&app), "Join did not wait: {:?}", app.game_menu());
+    let heard = Instant::now();
+    ble.hear(common::heard_host(&d, "Emerald", 5, FIVE, -30));
+    assert!(
+        pump(&mut app, |a| failed(a).is_some()),
+        "the join never gave up on the 5 GHz host"
+    );
+    assert!(
+        heard.elapsed() < Duration::from_secs(2),
+        "took {:?}, the 30 s wait is not for this",
+        heard.elapsed()
+    );
+    assert_eq!(failed(&app), Some((LinkRow::Join, LinkFail::FiveGhz)));
+    let lines = app.brick_link_lines().expect("the failure has words");
+    assert_eq!(
+        lines,
+        vec![
+            "Dad is hosting on 5 GHz, which the Brick can't join.".to_string(),
+            "Host the game and they can join you.".to_string(),
+        ]
+    );
+    assert_eq!(lines.join(" "), format!("Dad {FIVE_GHZ_SAID}"));
+    assert_eq!(LinkFail::FiveGhz.line(LinkKind::Wireless), FIVE_GHZ_SAID);
+    assert_eq!(LinkFail::FiveGhz.shown(), None);
+    assert_eq!(LinkFail::FiveGhz.hint(), None);
+    assert!(roles.lock().unwrap().is_empty(), "a 5 GHz host was joined");
+    assert_eq!(app.join_target(), None);
+    assert_ne!(ble.wants().last(), Some(&BleWant::Listen));
+    app.apply(Action::GbaDown(Btn::A));
+    assert_eq!(app.game_menu(), None);
+}
+
+#[test]
+fn a_5_ghz_host_with_no_nickname_yet_gets_a_moment_then_the_fallback() {
+    let (mut app, d, ble, _roles) = playing();
+    press_join(&mut app);
+    let heard = Instant::now();
+    let mut host = common::heard_host(&d, "Emerald", 5, FIVE, -30);
+    host.nickname = None;
+    ble.hear(host);
+    assert!(
+        pump(&mut app, |a| failed(a).is_some()),
+        "the join never gave up on the 5 GHz host"
+    );
+    assert!(
+        heard.elapsed() >= Duration::from_millis(NAME_WAIT_MS),
+        "gave up after {:?}, before the nickname could arrive",
+        heard.elapsed()
+    );
+    assert_eq!(failed(&app), Some((LinkRow::Join, LinkFail::FiveGhz)));
+    assert_eq!(
+        app.brick_link_lines().unwrap().join(" "),
+        format!("Player 1 {FIVE_GHZ_SAID}")
+    );
+}
+
+#[test]
+fn a_5_ghz_host_playing_another_game_still_times_out_as_upstream() {
+    let (mut app, d, ble, _roles) = playing();
+    press_join(&mut app);
+    let mut host = common::heard_host(&d, "Emerald", 5, FIVE, -30);
+    host.advert.game_crc ^= 1;
+    ble.hear(host);
+    idle(&mut app, 300);
+    assert!(
+        waiting(&app),
+        "a host of another game ended the join: {:?}",
+        app.game_menu()
+    );
+}
+
+const FIRMWARE_SAID: &str = "Link play needs fw_xr829_bt.bin in the BIOS folder.";
+
+#[derive(Clone, Default)]
+struct NoFirmware {
+    wants: Arc<Mutex<Vec<BleWant>>>,
+}
+
+impl Ble for NoFirmware {
+    fn set(&mut self, want: BleWant) {
+        self.wants.lock().unwrap().push(want);
+    }
+
+    fn heard(&mut self) -> Vec<Heard> {
+        Vec::new()
+    }
+
+    fn firmware(&self) -> Result<(), String> {
+        Err("BIOS/fw_xr829_bt.bin: No such file or directory (os error 2)".into())
+    }
+}
+
+#[test]
+fn host_and_join_without_the_firmware_say_where_it_goes() {
+    for (right, role) in [(false, LinkRow::Host), (true, LinkRow::Join)] {
+        let (mut app, _d, _ble, roles) = playing();
+        let ble = NoFirmware::default();
+        app.set_ble(Box::new(ble.clone()));
+        app.apply(Action::GameMenu);
+        if right {
+            app.apply(Action::GbaDown(Btn::Right));
+        }
+        assert_eq!(app.game_menu(), Some(GameMenu::Pick(role)));
+        app.apply(Action::GbaDown(Btn::A));
+        assert_eq!(failed(&app), Some((role, LinkFail::Firmware)), "{role:?}");
+        assert_eq!(
+            app.brick_link_lines(),
+            Some(vec![FIRMWARE_SAID.to_string()]),
+            "{role:?}"
+        );
+        assert_eq!(LinkFail::Firmware.line(LinkKind::Cable), FIRMWARE_SAID);
+        idle(&mut app, 100);
+        assert_eq!(failed(&app), Some((role, LinkFail::Firmware)), "{role:?}");
+        assert!(roles.lock().unwrap().is_empty(), "{role:?} started a link");
+        assert!(
+            !ble.wants
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|w| matches!(w, BleWant::Listen | BleWant::Advertise { .. })),
+            "{role:?} asked Bluetooth for a link it cannot have"
+        );
+        app.apply(Action::GbaDown(Btn::A));
+        assert_eq!(app.game_menu(), None, "{role:?}");
+    }
+}
+
+#[test]
+fn the_bricks_bluetooth_checks_the_firmware_file_for_link_play() {
+    let d = tempfile::tempdir().unwrap();
+    let firmware = d.path().join("BIOS/fw_xr829_bt.bin");
+    let ble = slot::ble::ble();
+    let missing = with_root(d.path(), || ble.firmware()).unwrap_err();
+    assert!(
+        missing.starts_with(&format!("{}: ", firmware.display())),
+        "{missing}"
+    );
+    fs::create_dir_all(firmware.parent().unwrap()).unwrap();
+    fs::write(&firmware, vec![0u8; FIRMWARE_LEN]).unwrap();
+    let wrong = with_root(d.path(), || ble.firmware()).unwrap_err();
+    assert!(wrong.contains("is not TrimUI's fw_xr829_bt.bin"), "{wrong}");
+    assert!(FakeBle::new().0.firmware().is_ok());
 }
 
 fn kid_on_shelf() -> (App, TempDir, FakeBleRemote) {

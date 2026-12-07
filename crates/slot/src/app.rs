@@ -708,6 +708,8 @@ pub struct App {
     vol_before: Vec<(u8, bool, Millis)>,
     #[cfg(feature = "brick")]
     fn_muted: bool,
+    #[cfg(feature = "brick")]
+    brick_link: brick::Link,
     snapshot: Option<Box<dyn Snapshot>>,
     core: Core,
     colour_pending: Option<bool>,
@@ -1245,6 +1247,8 @@ impl App {
             vol_before: Vec::new(),
             #[cfg(feature = "brick")]
             fn_muted: false,
+            #[cfg(feature = "brick")]
+            brick_link: brick::Link::default(),
             snapshot: None,
             core: Core::default(),
             colour_pending: None,
@@ -5593,6 +5597,10 @@ impl App {
         };
         if let Some(heard) = self.matching_host(clock) {
             return self.join_host(heard);
+        }
+        #[cfg(feature = "brick")]
+        if self.host_out_of_reach(clock) {
+            return;
         }
         if self.now().saturating_sub(waited) >= crate::link_net::HOST_BOUND.as_millis() as Millis {
             self.ble_off();
@@ -10640,6 +10648,11 @@ impl App {
                 .get(step.shown(self.radio.warmed()).index())
                 .copied(),
             GameMenu::Linked { .. } => self.link_linked_face,
+            #[cfg(feature = "brick")]
+            GameMenu::Failed {
+                fail: LinkFail::FiveGhz | LinkFail::Firmware,
+                ..
+            } => self.brick_link.face(),
             GameMenu::Failed { fail, .. } => fail.shown().and_then(|i| {
                 let wireless = match self.link_hardware {
                     LinkKind::Wireless => self.link_fail_wireless_faces.get(i).copied().flatten(),
@@ -15153,6 +15166,10 @@ impl App {
     }
 
     fn pick_link(&mut self, role: LinkRow) {
+        #[cfg(feature = "brick")]
+        if self.no_firmware(role) {
+            return;
+        }
         self.pick_link_for(role, None);
     }
 

@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::sp::Run;
 
 const LINK_FREQS: &str = "2412 2437 2462";
-const TOP_FREQ_MHZ: u16 = 2500;
+pub const TOP_FREQ_MHZ: u16 = 2500;
 const BUSYBOX: &str = "/bin/busybox";
 const UDHCPC: &str = "/sbin/udhcpc";
 const IP: &str = "/sbin/ip";

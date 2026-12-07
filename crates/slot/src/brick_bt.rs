@@ -872,11 +872,19 @@ enum Power {
 
 static POWER: Mutex<Power> = Mutex::new(Power::Off);
 
-pub fn power(on: bool) -> Result<(), String> {
+fn firmware_path() -> PathBuf {
     let root = std::env::var_os("SLOT_ROOT").unwrap_or_else(|| "/mnt/sdcard".into());
+    Path::new(&root).join(FIRMWARE)
+}
+
+pub fn firmware() -> Result<(), String> {
+    read_firmware(&firmware_path()).map(|_| ())
+}
+
+pub fn power(on: bool) -> Result<(), String> {
     let mut power = POWER.lock().unwrap_or_else(|e| e.into_inner());
     let done = if on {
-        up(&Path::new(&root).join(FIRMWARE), &mut power)
+        up(&firmware_path(), &mut power)
     } else {
         down(&mut power)
     };

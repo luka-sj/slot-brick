@@ -47,6 +47,10 @@ pub enum LinkFail {
     NobodyCame,
     PeerVanished,
     Cancelled,
+    #[cfg(feature = "brick")]
+    FiveGhz,
+    #[cfg(feature = "brick")]
+    Firmware,
 }
 
 impl LinkStep {
@@ -89,6 +93,8 @@ impl LinkFail {
             LinkFail::PeerVanished if kind == LinkKind::Wireless => "Lost the connection",
             LinkFail::PeerVanished => "The cable came loose",
             LinkFail::Cancelled => "Cancelled",
+            #[cfg(feature = "brick")]
+            LinkFail::FiveGhz | LinkFail::Firmware => crate::brick::link::line(self),
         }
     }
 

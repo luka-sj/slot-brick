@@ -25,6 +25,10 @@ pub enum BleWant {
 pub trait Ble: Send {
     fn set(&mut self, want: BleWant);
     fn heard(&mut self) -> Vec<Heard>;
+    #[cfg(feature = "brick")]
+    fn firmware(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub fn clock() -> Millis {
@@ -676,6 +680,11 @@ mod device {
                 .lock()
                 .map(|mut q| q.drain(..).collect())
                 .unwrap_or_default()
+        }
+
+        #[cfg(feature = "brick")]
+        fn firmware(&self) -> Result<(), String> {
+            crate::brick_bt::firmware()
         }
     }
 

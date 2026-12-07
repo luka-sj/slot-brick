@@ -79,6 +79,8 @@ pub struct Frontend {
     quick_kid_shelf: QuickClock,
     quick_nickname: QuickClock,
     invite: InviteSync,
+    #[cfg(feature = "brick")]
+    brick_link: crate::brick::link::FailFace,
     networks: crate::network_faces::NetworkSync,
     quick_palette: QuickPalette,
     wallpaper: WallpaperSync,
@@ -663,6 +665,8 @@ impl Frontend {
             quick_kid_shelf: Default::default(),
             quick_nickname: Default::default(),
             invite: Default::default(),
+            #[cfg(feature = "brick")]
+            brick_link: Default::default(),
             networks: Default::default(),
             quick_palette: QuickPalette::default(),
             wallpaper: WallpaperSync::default(),
@@ -1323,6 +1327,8 @@ impl Frontend {
         );
         sync_quick_nickname(self.session.app_mut(), compositor, &mut self.quick_nickname);
         sync_invite(self.session.app_mut(), compositor, &mut self.invite);
+        #[cfg(feature = "brick")]
+        self.brick_link.sync(self.session.app_mut(), compositor);
         self.networks.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);
