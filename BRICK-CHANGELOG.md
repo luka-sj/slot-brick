@@ -2,14 +2,26 @@
 
 ## [1.16.0.1]
 
-The first slot-brick release: slot 1.16.0 on the TrimUI Brick, for Slot OS.
+The first slot-brick release: slot 1.16.0 on the TrimUI Brick (not the
+Brick Pro), for Slot OS.
 
-- Runs on the Brick's 1024x768 screen.
+- Runs on the Brick's 1024x768 screen, with slot's screen settings
+  (scaling, shaders, frame blending, colour).
 - Every button works, including the two small buttons under the
   screen (L3 rewinds, R3 toggles fast-forward; both can be rebound
-  in Settings) and the FN switch, which mutes while flipped.
+  in Settings).
+- The FN switch is a night mode: flipped, it mutes, turns the lights
+  off, dims the screen three steps and warms its colour. Flipping it
+  back restores them.
 - Power puts the Brick to sleep and wakes it.
 - Wi-Fi: join networks and see signal strength.
+- Link play over Bluetooth: the Brick hosts and other slot devices
+  join it. It can't join a game hosted on 5 GHz Wi-Fi, which other
+  slot devices use, and says so. Link play needs `fw_xr829_bt.bin`
+  (from TrimUI's Brick firmware) in the `Slot/BIOS` folder.
+- The lights: an LEDs page in Settings. The two small buttons show
+  the battery (green, orange while charging, red when low), and the
+  top light and shoulders can each have a colour too. Brightness and
+  a breathing effect apply to all of them.
 - Check for Updates installs new slot-brick releases.
-- Not yet: link play, the LED lights, setting the clock over the
-  internet.
+- Not yet: setting the clock over the internet.

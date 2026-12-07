@@ -10,30 +10,54 @@
 
 > [!IMPORTANT]
 > This is an unofficial fork of [slot](https://github.com/slot-cfw/slot) that ports it to the
-> **TrimUI Brick**. It is a work in progress and not ready to play on yet. Please don't report
-> problems with this fork to the slot project.
+> **TrimUI Brick** (not the Brick Pro). Please don't report problems with this fork to the slot
+> project: open an issue here instead.
 
 **The goal** is the same slot, on the Brick's 4:3 1024×768 screen. Only what the Brick's hardware
-forces changes: the screen, the GPU, the buttons, power and sleep. There are no extra systems or
-features, so it stays a straight port of slot.
+needs changes: the screen, the GPU, the buttons, power and sleep, Wi-Fi, Bluetooth and the lights.
+There are no extra systems, so it stays a port of slot. The two Brick extras are a settings page
+for the lights and a night mode on the FN switch.
 
 **How it's built.** Everything for the Brick sits behind a `brick` build feature, the same way slot
-handles the RG DS+, and new slot releases are merged in as they come out. slot already lays its
-shelf out for a 1024×768 screen, so the Brick uses that layout as it is.
+handles the RG DS+. The fork follows slot's 1.16 releases, the last ones that run on 4:3 screens,
+and keeps their screen settings. A release is numbered after the slot release it's built on:
+1.16.0.1 is the first one on slot 1.16.0.
+
+## Installing
+
+slot-brick runs on [Slot OS](https://github.com/LordNordyx/Slot-Brick), LordNordyx's card image
+for the Brick.
+
+1. Set up a card with Slot OS and check that it starts on your Brick.
+2. Download `slot-v<version>-brick.zip` from the
+   [latest release](https://github.com/luka-sj/slot-brick/releases/latest).
+3. With the card in a computer, back up the card's `Slot/System` folder if you want to go back
+   later. Then copy the zip's `System` folder into `Slot`, replacing the files there.
+4. For link play, put `fw_xr829_bt.bin` (the Bluetooth firmware from TrimUI's Brick firmware) in
+   the card's `Slot/BIOS` folder.
+5. Eject the card, put it in the Brick and switch it on. Join your Wi-Fi network again in Settings.
+
+After that, **Check for Updates** in Settings installs new slot-brick releases.
+
+## What works
 
 | Part | State |
 |------|-------|
-| Builds for the Brick (`task build:brick`) | Working |
-| Shelf and menus at 1024×768 | Working on the Brick |
-| Buttons | Working on the Brick, including the two small buttons under the screen (L3 and R3) and the FN switch (mute) |
-| Battery, brightness, rumble, power off | Built; battery and brightness work on the Brick |
-| Sleep | Working on the Brick: Power sleeps and wakes it |
-| Wi-Fi | Working on the Brick: joining networks, the Wi-Fi list, signal bars |
-| Updates from this fork's releases, link play, LEDs | Next |
-| How to install it | Not decided yet |
+| Shelf, menus and screen settings at 1024×768 | Working |
+| Buttons | Working, including the two small buttons under the screen (L3 rewinds, R3 toggles fast-forward) |
+| FN switch | Night mode: mutes, turns the lights off, dims the screen three steps and warms its colour; flipping back restores them |
+| Battery, brightness | Working |
+| Sleep | Working: Power sleeps and wakes it |
+| Wi-Fi | Working: joining networks, the Wi-Fi list, signal bars |
+| Link play | Working over Bluetooth. The Brick hosts and other slot devices join it. It can't join a game hosted on 5 GHz Wi-Fi, which other slot devices use, and says so |
+| Lights | Working, with an LEDs page in Settings: the buttons show the battery by default, and the top light and shoulders can have a colour too |
+| Updates | Working: Check for Updates installs this fork's releases |
+| Rumble, power off | Built, not checked on the Brick yet |
+| Setting the clock over the internet | Not yet |
 
 To build it you need Rust (the version in `rust-toolchain.toml`), [zig](https://ziglang.org) and
-`cargo-zigbuild`, then run `task build:brick`.
+`cargo-zigbuild`, then run `task build:brick`. `task dist:brick VERSION=<version>` makes the
+release zip.
 
 **Thanks.** slot is Brandon T. Kowalski's, and its art is Markus's.
 [LordNordyx's Slot-Brick](https://github.com/LordNordyx/Slot-Brick) port and its Slot OS showed how
