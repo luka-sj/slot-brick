@@ -8785,7 +8785,7 @@ impl App {
     }
 
     pub fn placeholder_bezel(&self) -> Option<[f32; 4]> {
-        self.table_panel().then_some(PLACEHOLDER_BEZEL)
+        (!cfg!(feature = "brick") && self.table_panel()).then_some(PLACEHOLDER_BEZEL)
     }
 
     fn table_panel(&self) -> bool {

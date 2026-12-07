@@ -170,3 +170,13 @@ fn l2_alone_does_nothing_in_a_game() {
         vec![Action::GbaUp(Btn::L2)]
     );
 }
+
+#[test]
+fn a_game_on_the_brick_panel_has_a_black_border_not_the_placeholder() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.set_panel((1024, 768));
+    a.update(1.0 / 60.0);
+    assert_ne!(a.canvas(), Canvas::FRAMED);
+    assert_eq!(a.placeholder_bezel(), None);
+}
