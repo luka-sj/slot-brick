@@ -591,13 +591,134 @@ tasks:
   build:brick:
     desc: >-
       Build for the TrimUI Brick with zig and cargo-zigbuild, linked against glibc 2.25 so it runs on
-      Slot OS and on TrimUI's firmware, into target-brick/aarch64-unknown-linux-gnu/device/slot
+      Slot OS and on TrimUI's firmware, into target-brick/aarch64-unknown-linux-gnu/device/slot.
+      SLOT_VERSION sets the version it reports
     cmds:
       - >-
-        cargo zigbuild --profile device --target-dir target-brick -p slot --no-default-features
-        --features brick --target aarch64-unknown-linux-gnu.2.25
+        SLOT_VERSION='{{.SLOT_VERSION}}' cargo zigbuild --profile device --target-dir target-brick -p slot
+        --no-default-features --features brick --target aarch64-unknown-linux-gnu.2.25
       - file target-brick/aarch64-unknown-linux-gnu/device/slot | grep -q aarch64
       - 'echo "built target-brick/aarch64-unknown-linux-gnu/device/slot"'
+
+  dist:brick:
+    desc: >-
+      Build the TrimUI Brick release of VERSION, eg task dist:brick VERSION=1.16.0.1: its System tree in
+      dist-brick/slot-vVERSION, zipped as dist-brick/slot-vVERSION-brick.zip, and dist-brick/versions.json
+    requires:
+      vars: [ VERSION ]
+    vars:
+      OUT: dist-brick
+      NAME: slot-v{{.VERSION}}
+      ZIP: slot-v{{.VERSION}}-brick.zip
+      SYS: dist-brick/slot-v{{.VERSION}}/System
+    preconditions:
+      - sh: '{{if regexMatch "^[0-9]+([.][0-9]+)+$" .VERSION}}true{{else}}false{{end}}'
+        msg: VERSION must be dot-separated numbers, eg 1.16.0.1
+    cmds:
+      - mkdir -p vendor
+      - task: core:device
+      - task: core:gpsp
+      - task: core:gambatte
+      - task: web
+      - task: build:brick
+        vars: { SLOT_VERSION: '{{.VERSION}}' }
+      - rm -rf {{.OUT}}
+      - mkdir -p {{.SYS}}
+      - cp target-brick/aarch64-unknown-linux-gnu/device/slot {{.SYS}}/slot
+      - cp card/System/slotlink.sh card/System/brick_rfkill.sh card/System/brick_udhcpc.sh {{.SYS}}/
+      - cp -R web/dist {{.SYS}}/web
+      - cp vendor/mgba_libretro.so vendor/gpsp_libretro.so vendor/gambatte_libretro.so {{.SYS}}/
+      - cp -r licenses {{.SYS}}/licenses
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/gpsp-src.sha)"
+        cp vendor/gpsp-src.tar.gz "{{.SYS}}/licenses/gpsp-${sha}.tar.gz"
+        cp vendor/gpsp-src.meta "{{.SYS}}/licenses/gpsp-${sha}.meta"
+        for p in cores/gpsp/*.patch; do
+          cp "$p" "{{.SYS}}/licenses/gpsp-$(basename "$p")"
+        done
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/gambatte-src.sha)"
+        cp vendor/gambatte-src.tar.gz "{{.SYS}}/licenses/gambatte-${sha}.tar.gz"
+        cp vendor/gambatte-src.meta "{{.SYS}}/licenses/gambatte-${sha}.meta"
+        for p in cores/gambatte/*.patch; do
+          cp "$p" "{{.SYS}}/licenses/gambatte-$(basename "$p")"
+        done
+      - |
+        set -euo pipefail
+        commit="$(grep '^commit=' vendor/mgba_libretro.so.meta | cut -d= -f2)"
+        cp vendor/mgba_libretro.so.meta "{{.SYS}}/licenses/mgba-${commit}.meta"
+        for p in cores/mgba/*.patch; do
+          cp "$p" "{{.SYS}}/licenses/mgba-$(basename "$p")"
+        done
+      - |
+        set -eu
+        for f in slot mgba_libretro.so gpsp_libretro.so gambatte_libretro.so; do
+          file "{{.SYS}}/$f" | grep -q aarch64
+        done
+        test -x "{{.SYS}}/slot"
+      - cd {{.OUT}} && zip -qry {{.ZIP}} {{.NAME}}
+      - |
+        set -euo pipefail
+        zip="{{.OUT}}/{{.ZIP}}"
+        size="$(wc -c < "$zip" | tr -d ' ')"
+        sha="$(if command -v sha256sum >/dev/null 2>&1; then sha256sum "$zip"; else shasum -a 256 "$zip"; fi | cut -d' ' -f1)"
+        jq -n --arg version '{{.VERSION}}' --arg zip '{{.ZIP}}' --argjson size "$size" --arg sha256 "$sha" \
+          '{version: $version, tag: "v\($version)", zip: $zip, size: $size, sha256: $sha256} as $r
+          | {stable: $r, current: $r}' > {{.OUT}}/versions.json
+      - 'echo "Brick release ready: {{.OUT}}/{{.ZIP}} and {{.OUT}}/versions.json"'
+
+  release:brick:
+    desc: >-
+      Check HEAD, build dist:brick for VERSION and print the commands that tag it and publish it to
+      luka-sj/slot-brick with its notes from BRICK-CHANGELOG.md, eg task release:brick VERSION=1.16.0.1.
+      PUBLISH=yes runs them
+    requires:
+      vars: [ VERSION ]
+    vars:
+      TAG: v{{.VERSION}}
+      REPO: luka-sj/slot-brick
+      SHA:
+        sh: git rev-parse HEAD
+      NOTES: dist-brick/notes-v{{.VERSION}}.md
+      SECTION: >-
+        awk -v head='## [{{.VERSION}}]' 'index($0, head) == 1 { found = 1; next } found && /^## / { exit } found { print }'
+        BRICK-CHANGELOG.md
+    preconditions:
+      - sh: '{{if regexMatch "^[0-9]+([.][0-9]+)+$" .VERSION}}true{{else}}false{{end}}'
+        msg: VERSION must be dot-separated numbers, eg 1.16.0.1
+      - sh: test "$(git symbolic-ref -q --short HEAD)" = main
+        msg: Release from main
+      - sh: test -z "$(git status --porcelain)"
+        msg: The working tree has changes, commit them first
+      - sh: '! git rev-parse -q --verify "refs/tags/{{.TAG}}" >/dev/null'
+        msg: '{{.TAG}} is already tagged'
+      - sh: "{{.SECTION}} | grep -q '[^[:space:]]'"
+        msg: 'BRICK-CHANGELOG.md has no notes under ## [{{.VERSION}}]'
+    cmds:
+      - task: fmt:check
+      - task: lint
+      - task: lint:device
+      - task: lint:brick
+      - task: test:brick
+      - task: test:card
+      - task: dist:brick
+        vars: { VERSION: '{{.VERSION}}' }
+      - "{{.SECTION}} | sed -e '/./,$!d' > {{.NOTES}}"
+      - |
+        set -eu
+        test "$(git rev-parse HEAD)" = "{{.SHA}}"
+        test -z "$(git status --porcelain)"
+        cmds='git tag -a {{.TAG}} -m "slot-brick {{.TAG}}" {{.SHA}}
+        git push --atomic origin main {{.TAG}}
+        gh release create {{.TAG}} -R {{.REPO}} dist-brick/slot-v{{.VERSION}}-brick.zip dist-brick/versions.json --title {{.TAG}} --notes-file {{.NOTES}} --verify-tag --latest'
+        printf '%s\n' "$cmds"
+        if [ "{{.PUBLISH}}" = yes ]; then
+          sh -euc "$cmds"
+        else
+          echo "Nothing published. Run again with PUBLISH=yes to run these"
+        fi
 
   bench:device:
     desc: Build core_bench, slot-retro's headless core benchmark, for the H700. It never ships
