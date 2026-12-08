@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::thread::JoinHandle;
 
 use slot::brick_bt::{
-    address_from_mac, address_reply, address_text, check_firmware, chunks, hci_read_address,
-    hci_reset, hci_set_address, hci_set_baud, parse_ack, parse_mac, prepare, read_firmware, reply,
-    rom_error, seq_write, set_pc, set_uart, sum16, sync_answered, Ack, Paths, CHUNK, FAST_BAUD,
-    FIRMWARE_LEN, OP_READ_ADDRESS, OP_RESET, OP_SET_ADDRESS, OP_SET_BAUD,
+    address_from_mac, address_reply, address_text, check_firmware, chunks, firmware_in,
+    hci_read_address, hci_reset, hci_set_address, hci_set_baud, parse_ack, parse_mac, prepare,
+    read_firmware, reply, rom_error, seq_write, set_pc, set_uart, sum16, sync_answered, Ack, Paths,
+    CHUNK, FAST_BAUD, FIRMWARE_LEN, OP_READ_ADDRESS, OP_RESET, OP_SET_ADDRESS, OP_SET_BAUD,
 };
 
 fn hex(text: &str) -> Vec<u8> {
@@ -219,11 +219,24 @@ fn firmware_of_the_wrong_size_or_hash_is_refused() {
 }
 
 #[test]
-fn the_real_firmware_passes_when_given() {
-    let Some(path) = std::env::var_os("BRICK_BT_FIRMWARE") else {
-        return;
-    };
-    let image = read_firmware(std::path::Path::new(&path)).unwrap();
+fn the_shipped_firmware_is_used_before_one_in_bios() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    let bios = root.join("BIOS/fw_xr829_bt.bin");
+    let shipped = root.join("System/fw_xr829_bt.bin");
+    assert_eq!(firmware_in(root), bios);
+    fs::create_dir_all(root.join("BIOS")).unwrap();
+    fs::write(&bios, b"x").unwrap();
+    assert_eq!(firmware_in(root), bios);
+    fs::create_dir_all(root.join("System")).unwrap();
+    fs::write(&shipped, b"x").unwrap();
+    assert_eq!(firmware_in(root), shipped);
+}
+
+#[test]
+fn the_shipped_firmware_passes() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../card/System/fw_xr829_bt.bin");
+    let image = read_firmware(&path).unwrap();
     let first = chunks(&image).next().unwrap();
     let last = chunks(&image).last().unwrap();
     assert_eq!(

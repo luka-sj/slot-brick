@@ -56,8 +56,7 @@ detail.
    able to go back to LordNordyx's Slot, copy `Slot/System` somewhere first.
 3. Copy the zip's `System` folder into `Slot`, replacing the files there.
 4. Copy your games into `Slot/Games/GBA`, `Slot/Games/GBC` and `Slot/Games/GB`, and any BIOS files
-   into `Slot/BIOS`. For link play, put `fw_xr829_bt.bin` (the Bluetooth firmware from TrimUI's
-   Brick firmware) in `Slot/BIOS` too.
+   into `Slot/BIOS`.
 5. Eject the card, put it in the Brick and turn it on. Join your Wi-Fi network in Settings.
 
 After that, **Check for Updates** in Settings installs new slot-brick releases.

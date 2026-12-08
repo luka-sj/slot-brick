@@ -625,7 +625,7 @@ tasks:
       - rm -rf {{.OUT}}
       - mkdir -p {{.SYS}}
       - cp target-brick/aarch64-unknown-linux-gnu/device/slot {{.SYS}}/slot
-      - cp card/System/slotlink.sh card/System/brick_rfkill.sh card/System/brick_udhcpc.sh {{.SYS}}/
+      - cp card/System/slotlink.sh card/System/brick_rfkill.sh card/System/brick_udhcpc.sh card/System/fw_xr829_bt.bin {{.SYS}}/
       - cp -R web/dist {{.SYS}}/web
       - cp vendor/mgba_libretro.so vendor/gpsp_libretro.so vendor/gambatte_libretro.so {{.SYS}}/
       - cp -r licenses {{.SYS}}/licenses

@@ -1,0 +1,7 @@
+fw_xr829_bt.bin is the firmware for the TrimUI Brick's XR829 Bluetooth chip, which link play needs.
+It is copied unchanged from TrimUI's Brick firmware 1.1.1 (TG3040_Brick_firmware_v1.1.1.zip, from
+https://github.com/trimui/firmware_brick, file /lib/firmware/fw_xr829_bt.bin, sha256
+88d689db801445300a0c3435e07b113824e5f6d6ad9ec75e16e546cff450a7f6).
+
+It is not covered by slot-brick's licence and came with no licence of its own. It is included only so
+link play works on the Brick, and will be removed if its owner asks.

@@ -32,7 +32,7 @@ const RFKILL: &str = "/sys/class/rfkill";
 const SLEEP_PROC: &str = "/proc/bluetooth/sleep";
 const WLAN_ADDRESS: &str = "/sys/class/net/wlan0/address";
 const BLUETOOTH: &str = "/sys/class/bluetooth";
-const FIRMWARE: &str = "BIOS/fw_xr829_bt.bin";
+const FIRMWARE: &str = "fw_xr829_bt.bin";
 const HCI_WAIT: Duration = Duration::from_secs(5);
 const HCI_POLL: Duration = Duration::from_millis(10);
 
@@ -872,9 +872,17 @@ enum Power {
 
 static POWER: Mutex<Power> = Mutex::new(Power::Off);
 
+pub fn firmware_in(root: &Path) -> PathBuf {
+    let shipped = root.join("System").join(FIRMWARE);
+    if shipped.exists() {
+        return shipped;
+    }
+    root.join("BIOS").join(FIRMWARE)
+}
+
 fn firmware_path() -> PathBuf {
     let root = std::env::var_os("SLOT_ROOT").unwrap_or_else(|| "/mnt/sdcard".into());
-    Path::new(&root).join(FIRMWARE)
+    firmware_in(Path::new(&root))
 }
 
 pub fn firmware() -> Result<(), String> {

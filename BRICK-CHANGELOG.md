@@ -4,6 +4,9 @@
 
 - mGBA, the emulator for GBA and Game Boy games, is now built for the Brick's processor
   (Cortex-A53), as gpSP already was.
+- Link play no longer needs `fw_xr829_bt.bin` copied into `Slot/BIOS`: slot-brick now comes with
+  it, taken unchanged from TrimUI's Brick firmware 1.1.1. A copy already in `Slot/BIOS` is no
+  longer needed.
 
 ## [1.16.0.1]
 
