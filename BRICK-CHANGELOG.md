@@ -1,5 +1,10 @@
 # slot-brick changelog
 
+## [1.16.0.2]
+
+- mGBA, the emulator for GBA and Game Boy games, is now built for the Brick's processor
+  (Cortex-A53), as gpSP already was.
+
 ## [1.16.0.1]
 
 The first slot-brick release: slot 1.16.0 on the TrimUI Brick (not the
