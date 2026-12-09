@@ -1,3 +1,4 @@
+pub mod cpu;
 pub mod link;
 
 use std::path::Path;
@@ -29,4 +30,13 @@ pub fn wait_for_file(path: &Path, limit: Duration) -> Option<Duration> {
         std::thread::sleep(GPU_POLL);
     }
     Some(start.elapsed())
+}
+
+pub fn refreshes(since: Duration, present: Duration, cap: u64) -> u64 {
+    let n = (since.as_secs_f64() / present.as_secs_f64().max(1e-3)).round() as u64;
+    if (1..=cap).contains(&n) {
+        n
+    } else {
+        1
+    }
 }

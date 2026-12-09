@@ -315,8 +315,9 @@ impl EmuHandle {
             .present_ns
             .store(present.as_nanos() as u64, Ordering::Relaxed);
         let mut clock = self.shared.clock.lock().unwrap_or_else(|e| e.into_inner());
-        clock.tick += 1;
-        clock.sent = Some(Instant::now());
+        let now = Instant::now();
+        clock.tick += refreshes(clock.sent, now, present);
+        clock.sent = Some(now);
         self.shared.clocked.notify_all();
     }
 
@@ -635,6 +636,8 @@ impl Worker {
             .state
             .store(CoreState::Ready as u8, Ordering::Release);
         eprintln!("slot: emu: ready at {:.1} ms", crate::boot_time::ms());
+        #[cfg(feature = "brick")]
+        let _clock = crate::brick::cpu::GameClock::hold();
 
         let mut out = Vec::new();
         let mut gated = (false, false);
@@ -1233,6 +1236,18 @@ impl TickRate {
         self.restart(now, tick);
         clean.then(|| present / PRESENT.as_secs_f64())
     }
+}
+
+#[cfg(feature = "brick")]
+fn refreshes(sent: Option<Instant>, now: Instant, present: Duration) -> u64 {
+    sent.map_or(1, |prev| {
+        crate::brick::refreshes(now - prev, present, MAX_CATCH_UP)
+    })
+}
+
+#[cfg(not(feature = "brick"))]
+fn refreshes(_: Option<Instant>, _: Instant, _: Duration) -> u64 {
+    1
 }
 
 fn lock_scale(fixed: bool, rate: &mut TickRate, sent: Instant, tick: u64) -> Option<f64> {

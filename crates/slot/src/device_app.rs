@@ -38,6 +38,8 @@ pub fn run() {
     slot::update::brick::tidy(&root);
     #[cfg(feature = "brick")]
     slot::brick::wait_for_gpu();
+    #[cfg(feature = "brick")]
+    slot::brick::cpu::release_stale();
     let opened: Result<Box<dyn Surface>, _> = match slot::baseos::var("BASEOS_PLATFORM").as_deref()
     {
         Some("rk3568") => KmsSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
