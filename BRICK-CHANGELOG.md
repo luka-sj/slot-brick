@@ -2,6 +2,9 @@
 
 ## [1.16.0.2]
 
+- GBA and Game Boy games no longer slow down or drop in pitch. The processor now runs at full
+  speed while a game is open, and when the Brick misses a screen refresh the game skips one
+  frame instead of slowing down.
 - mGBA, the emulator for GBA and Game Boy games, is now built for the Brick's processor
   (Cortex-A53), as gpSP already was.
 - Link play no longer needs `fw_xr829_bt.bin` copied into `Slot/BIOS`: slot-brick now comes with
