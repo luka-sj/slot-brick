@@ -180,6 +180,7 @@ tasks:
       - sh card/test-brick-rfkill.sh
       - sh card/test-brick-udhcpc.sh
       - sh card/test-brick-launch.sh
+      - sh card/test-brick-install.sh
 
   core:
     desc: >-
@@ -611,6 +612,7 @@ tasks:
       OUT: dist-brick
       NAME: slot-v{{.VERSION}}
       ZIP: slot-v{{.VERSION}}-brick.zip
+      CARD_ZIP: slot-v{{.VERSION}}-brick-card.zip
       SYS: dist-brick/slot-v{{.VERSION}}/System
     preconditions:
       - sh: '{{if regexMatch "^[0-9]+([.][0-9]+)+$" .VERSION}}true{{else}}false{{end}}'
@@ -661,6 +663,13 @@ tasks:
         test -x "{{.SYS}}/slot"
       - cd {{.OUT}} && zip -qry {{.ZIP}} {{.NAME}}
       - |
+        set -eu
+        rm -rf {{.OUT}}/card
+        mkdir -p {{.OUT}}/card/Slot {{.OUT}}/card/trimui/app
+        cp -R {{.SYS}} {{.OUT}}/card/Slot/System
+        cp card/trimui/app/MainUI {{.OUT}}/card/trimui/app/MainUI
+        cd {{.OUT}}/card && zip -qry ../{{.CARD_ZIP}} Slot trimui
+      - |
         set -euo pipefail
         zip="{{.OUT}}/{{.ZIP}}"
         size="$(wc -c < "$zip" | tr -d ' ')"
@@ -668,7 +677,7 @@ tasks:
         jq -n --arg version '{{.VERSION}}' --arg zip '{{.ZIP}}' --argjson size "$size" --arg sha256 "$sha" \
           '{version: $version, tag: "v\($version)", zip: $zip, size: $size, sha256: $sha256} as $r
           | {stable: $r, current: $r}' > {{.OUT}}/versions.json
-      - 'echo "Brick release ready: {{.OUT}}/{{.ZIP}} and {{.OUT}}/versions.json"'
+      - 'echo "Brick release ready: {{.OUT}}/{{.ZIP}}, {{.OUT}}/{{.CARD_ZIP}} and {{.OUT}}/versions.json"'
 
   release:brick:
     desc: >-
@@ -714,7 +723,7 @@ tasks:
         test -z "$(git status --porcelain)"
         cmds='git tag -a {{.TAG}} -m "slot-brick {{.TAG}}" {{.SHA}}
         git push --atomic origin {{.BRANCH}} {{.TAG}}
-        gh release create {{.TAG}} -R {{.REPO}} dist-brick/slot-v{{.VERSION}}-brick.zip dist-brick/versions.json --title {{.TAG}} --notes-file {{.NOTES}} --verify-tag --latest'
+        gh release create {{.TAG}} -R {{.REPO}} dist-brick/slot-v{{.VERSION}}-brick.zip dist-brick/slot-v{{.VERSION}}-brick-card.zip dist-brick/versions.json --title {{.TAG}} --notes-file {{.NOTES}} --verify-tag --latest'
         printf '%s\n' "$cmds"
         if [ "{{.PUBLISH}}" = yes ]; then
           sh -euc "$cmds"

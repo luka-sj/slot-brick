@@ -1,0 +1,18 @@
+#!/bin/sh
+set -u
+
+CARD="${BRICK_CARD:-/mnt/SDCARD}"
+TRIMUI="${BRICK_TRIMUI_BIN:-/usr/trimui/bin}"
+REBOOT="${BRICK_REBOOT:-reboot}"
+root="$CARD/Slot"
+hook="$root/System/brick_hook.sh"
+hook_at="$TRIMUI/runtrimui.sh"
+
+[ -f "$hook" ] || exit 1
+[ -f "$root/UNINSTALL" ] && exit 1
+grep -q brick_launch.sh "$hook_at" 2> /dev/null && exit 1
+
+cp -p "$hook_at" "$TRIMUI/runtrimui-stock.sh" || exit 1
+cp "$hook" "$hook_at.new" && chmod 755 "$hook_at.new" && mv -f "$hook_at.new" "$hook_at" || exit 1
+sync
+$REBOOT

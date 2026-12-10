@@ -37,8 +37,11 @@ reset() {
 	printf '#!/bin/sh\necho device >> "%s"\n' "$TMP/fake/usb" > "$TMP/fake/trimui/usb_device.sh"
 	printf '#!/bin/sh\necho off >> "%s"\n' "$TMP/fake/poweroff" > "$TMP/fake/off"
 	mkdir -p "$TMP/fake/initd"
-	printf '#!/bin/sh\necho "hciattach $1" >> "%s"\n' "$TMP/fake/services" > "$TMP/fake/initd/hciattach"
-	chmod +x "$TMP/fake/trimui/systemval" "$TMP/fake/trimui/usb_device.sh" "$TMP/fake/off" "$TMP/fake/initd/hciattach"
+	for service in hciattach wpa_supplicant; do
+		printf '#!/bin/sh\necho "%s $1" >> "%s"\n' "$service" "$TMP/fake/services" > "$TMP/fake/initd/$service"
+		chmod +x "$TMP/fake/initd/$service"
+	done
+	chmod +x "$TMP/fake/trimui/systemval" "$TMP/fake/trimui/usb_device.sh" "$TMP/fake/off"
 	slot_at "$TMP/card/Slot"
 }
 
@@ -49,7 +52,7 @@ plan() {
 launch() {
 	FAKE="$TMP/fake" BRICK_GPIO_SYS="$TMP/fake/gpio" BRICK_TRIMUI_BIN="$TMP/fake/trimui" \
 		BRICK_UPTIME="$TMP/fake/uptime" BRICK_POWEROFF="$TMP/fake/off" BRICK_PAUSE=0 \
-		BRICK_KILLALL=true BRICK_INITD="$TMP/fake/initd" sh "$LAUNCH" "$TMP/card/Slot"
+		BRICK_KILLALL=true BRICK_INITD="$TMP/fake/initd" BRICK_ROM="$TMP/fake/rom" BRICK_WATCH=0 sh "$LAUNCH" "$TMP/card/Slot"
 }
 
 runs() {
@@ -67,7 +70,8 @@ grep -q "run root=$TMP/card/Slot os=1" "$TMP/fake/runs" || fail "slot did not ge
 [ "$(cat "$TMP/fake/gpio/gpio227/value")" = 0 ] || fail "the rumble pin was not set low"
 [ "$(cat "$TMP/fake/gpio/gpio243/direction")" = in ] || fail "the FN pin was not set to input"
 [ "$(cat "$TMP/fake/usb")" = device ] || fail "the USB port was not put in device mode"
-[ "$(cat "$TMP/fake/services")" = "hciattach stop" ] || fail "TrimUI's hciattach was not stopped"
+grep -qx "hciattach stop" "$TMP/fake/services" || fail "TrimUI's hciattach was not stopped"
+grep -qx "wpa_supplicant stop" "$TMP/fake/services" || fail "TrimUI's Wi-Fi service was not stopped"
 grep -q "exited with 64" "$TMP/card/Slot/Logs/slot.log" || fail "the last run's exit is not in slot.log"
 grep -q "exited with 66" "$TMP/card/Slot/Logs/slot.previous.log" || fail "the run before is not in slot.previous.log"
 
@@ -110,6 +114,42 @@ plan "66 3" "64 40"
 launch && rc=0 || rc=$?
 [ "$(cat "$TMP/card/Slot/System/core.so")" = new ] || fail "exit 66 rolled back the new files"
 
+echo "#!/bin/sh brick_launch.sh, the new hook" > "$TMP/hook-new"
+reset
+cp "$TMP/hook-new" "$TMP/card/Slot/System/brick_hook.sh"
+echo "#!/bin/sh brick_launch.sh, an older hook" > "$TMP/fake/trimui/runtrimui.sh"
+plan "64 40"
+launch && rc=0 || rc=$?
+cmp -s "$TMP/hook-new" "$TMP/fake/trimui/runtrimui.sh" || fail "an older installed hook was not replaced"
+grep -q "boot hook updated" "$TMP/card/Slot/Logs/slot.log" || fail "the hook update is not logged"
+
+reset
+cp "$TMP/hook-new" "$TMP/card/Slot/System/brick_hook.sh"
+echo "TrimUI's own start-up" > "$TMP/fake/trimui/runtrimui.sh"
+plan "64 40"
+launch && rc=0 || rc=$?
+[ "$(cat "$TMP/fake/trimui/runtrimui.sh")" = "TrimUI's own start-up" ] || fail "TrimUI's own start-up was replaced without the hook installed"
+
+reset
+echo "#!/bin/sh brick_launch.sh, the hook" > "$TMP/fake/trimui/runtrimui.sh"
+echo "TrimUI's own start-up" > "$TMP/fake/trimui/runtrimui-stock.sh"
+: > "$TMP/card/Slot/UNINSTALL"
+plan "64 40"
+launch && rc=0 || rc=$?
+[ "$rc" = 1 ] || fail "UNINSTALL returned $rc, not 1"
+[ "$(cat "$TMP/fake/trimui/runtrimui.sh")" = "TrimUI's own start-up" ] || fail "UNINSTALL did not put TrimUI's start-up back"
+[ "$(runs)" = 0 ] || fail "UNINSTALL still started slot"
+[ ! -f "$TMP/fake/services" ] || fail "UNINSTALL stopped TrimUI's services: $(cat "$TMP/fake/services")"
+
+reset
+echo "#!/bin/sh brick_launch.sh, the hook" > "$TMP/fake/trimui/runtrimui.sh"
+mkdir -p "$TMP/fake/rom$TMP/fake/trimui"
+echo "TrimUI's factory start-up" > "$TMP/fake/rom$TMP/fake/trimui/runtrimui.sh"
+: > "$TMP/card/Slot/UNINSTALL"
+plan "64 40"
+launch && rc=0 || rc=$?
+[ "$(cat "$TMP/fake/trimui/runtrimui.sh")" = "TrimUI's factory start-up" ] || fail "UNINSTALL without a saved start-up did not use the factory copy"
+
 hook_root() {
 	mkdir -p "$1/System"
 	printf '#!/bin/sh\necho "%s $1" >> "%s"\n' "$2" "$TMP/hook" > "$1/System/brick_launch.sh"
@@ -139,6 +179,14 @@ hook
 rm -rf "$TMP/h" "$TMP/hook"
 hook
 [ "$(cat "$TMP/hook")" = stock ] || fail "with no slot-brick the hook did not start TrimUI"
+
+rm -rf "$TMP/hook"
+mkdir -p "$TMP/rom/usr/trimui/bin"
+printf '#!/bin/sh\necho factory >> "%s"\n' "$TMP/hook" > "$TMP/rom/usr/trimui/bin/runtrimui.sh"
+BRICK_HOOK_STOCK="$TMP/missing.sh" BRICK_HOOK_ROM="$TMP/rom" BRICK_HOOK_ROOTS="$TMP/h/card/Slot" \
+	BRICK_HOOK_CARD_DEV="$TMP/no-card" BRICK_HOOK_MOUNTS="$TMP/mounts" BRICK_HOOK_WAITS=0 \
+	BRICK_HOOK_LOG="$TMP/hook.log" sh "$HOOK"
+[ "$(cat "$TMP/hook")" = factory ] || fail "without a saved start-up the hook did not start TrimUI's factory copy"
 grep -q "starting TrimUI" "$TMP/hook.log" || fail "the hook did not log starting TrimUI"
 
 if [ "$FAILS" -gt 0 ]; then

@@ -7,12 +7,40 @@ update="$base/.slot-update"
 logs="$root/Logs"
 GPIO="${BRICK_GPIO_SYS:-/sys/class/gpio}"
 TRIMUI="${BRICK_TRIMUI_BIN:-/usr/trimui/bin}"
+ROM="${BRICK_ROM:-/rom}"
 UPTIME="${BRICK_UPTIME:-/proc/uptime}"
 POWEROFF="${BRICK_POWEROFF:-poweroff}"
 PAUSE="${BRICK_PAUSE:-1}"
 KILLALL="${BRICK_KILLALL:-killall}"
 INITD="${BRICK_INITD:-/etc/init.d}"
+WATCH="${BRICK_WATCH:-30}"
+hook_at="$TRIMUI/runtrimui.sh"
+stock_at="$TRIMUI/runtrimui-stock.sh"
 mkdir -p "$logs"
+[ -f "$logs/slot.log" ] && mv -f "$logs/slot.log" "$logs/slot.previous.log"
+
+say() {
+	echo "brick_launch: $*" >> "$logs/slot.log"
+}
+
+seconds() {
+	cut -d. -f1 "$UPTIME"
+}
+
+put_hook() {
+	cp "$1" "$hook_at.new" && chmod 755 "$hook_at.new" && mv -f "$hook_at.new" "$hook_at" && sync
+}
+
+if grep -q brick_launch.sh "$hook_at" 2> /dev/null; then
+	if [ -f "$root/UNINSTALL" ]; then
+		stock="$stock_at"
+		[ -f "$stock" ] || stock="$ROM$TRIMUI/runtrimui.sh"
+		put_hook "$stock" && say "boot hook removed, TrimUI starts from now on"
+		exit 1
+	fi
+	cmp -s "$root/System/brick_hook.sh" "$hook_at" ||
+		{ put_hook "$root/System/brick_hook.sh" && say "boot hook updated"; }
+fi
 
 pin() {
 	[ -d "$GPIO/gpio$1" ] || echo "$1" > "$GPIO/export"
@@ -29,18 +57,38 @@ case "$("$TRIMUI/systemval" usbmode 2> /dev/null)" in
 	*) "$TRIMUI/usb_device.sh" ;;
 esac > /dev/null 2>&1
 
+stop_service() {
+	[ -x "$INITD/$1" ] && "$INITD/$1" stop > /dev/null 2>&1
+}
+
+trimui_wifi() {
+	for p in $(pidof wpa_supplicant); do
+		grep -q /etc/wifi/ "/proc/$p/cmdline" 2> /dev/null && return 0
+	done
+	return 1
+}
+
+stop_service wpa_supplicant
+stop_service hciattach
 $KILLALL -15 wpa_supplicant 2> /dev/null
 $KILLALL -9 udhcpc 2> /dev/null
-[ -x "$INITD/hciattach" ] && "$INITD/hciattach" stop > /dev/null 2>&1
 $KILLALL hciattach 2> /dev/null
 
-say() {
-	echo "brick_launch: $*" >> "$logs/slot.log"
-}
-
-seconds() {
-	cut -d. -f1 "$UPTIME"
-}
+(
+	n=0
+	while [ "$n" -lt "$WATCH" ]; do
+		sleep 1
+		if trimui_wifi; then
+			stop_service wpa_supplicant
+			say "stopped TrimUI's Wi-Fi again"
+		fi
+		if pidof hciattach > /dev/null; then
+			stop_service hciattach
+			say "stopped TrimUI's hciattach again"
+		fi
+		n=$((n + 1))
+	done
+) < /dev/null > /dev/null 2>&1 &
 
 roll_back() {
 	[ -f "$update/pending" ] && [ -d "$update/old" ] || return 0
@@ -55,8 +103,10 @@ roll_back() {
 }
 
 quick=0
+first=1
 while :; do
-	[ -f "$logs/slot.log" ] && mv -f "$logs/slot.log" "$logs/slot.previous.log"
+	[ "$first" = 1 ] || mv -f "$logs/slot.log" "$logs/slot.previous.log"
+	first=0
 	started="$(seconds)"
 	(cd "$root/System" && SLOT_ROOT="$root" SLOT_OS=1 exec ./slot) >> "$logs/slot.log" 2>&1
 	code=$?

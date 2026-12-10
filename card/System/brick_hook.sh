@@ -37,5 +37,6 @@ for root in $ROOTS; do
 	fi
 done
 
+[ -f "$STOCK" ] || STOCK="${BRICK_HOOK_ROM:-/rom}/usr/trimui/bin/runtrimui.sh"
 say "starting TrimUI"
 exec /bin/sh "$STOCK"
