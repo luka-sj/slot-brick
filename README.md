@@ -25,41 +25,29 @@ and keeps their screen settings. A release is numbered after the slot release it
 
 ## Installing
 
-slot-brick runs on Slot OS, the card image from LordNordyx's
-[Slot-Brick](https://github.com/LordNordyx/Slot-Brick). It has been tested on Slot OS v0.50.
-Nothing on the Brick itself is changed: take the card out and it starts its own firmware as before.
+slot-brick runs on the firmware the Brick comes with, and has been tested on TrimUI's firmware
+1.0.6. Once it is set up, the Brick starts straight into slot whenever the card is in, and into
+TrimUI's own menu without it.
 
-### 1. Put Slot OS on a card
-
-Writing the image erases the whole card, so copy anything you want to keep off it first.
-
-1. Download the Brick image, `slot-os-<version>…img.xz` (not the `brickpro` one), from
-   [Slot-Brick's releases](https://github.com/LordNordyx/Slot-Brick/releases). There's no need to
-   extract it.
-2. Write it to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
-   **Choose Device**: *No filtering*; **Choose OS**: *Use custom*, and pick the image;
-   **Choose Storage**: the card (check its size, the drive you pick is erased). Then **Next**, *No*
-   to customisation, *Yes* to erase. balenaEtcher works too.
-3. If Windows then asks you to format a drive, **always click Cancel**. Those are Slot OS's boot
-   partitions, and formatting one breaks the card.
-4. Put the card in the Brick and turn it on once. Slot OS grows the card to its full size, then
-   LordNordyx's Slot starts. Hold Power to turn it off.
-
-Slot-Brick's [installation guide](https://github.com/LordNordyx/Slot-Brick#installation) has more
-detail.
-
-### 2. Put slot-brick on it
-
-1. Download `slot-v<version>-brick.zip` from the
-   [latest release](https://github.com/luka-sj/slot-brick/releases/latest).
-2. Put the card in a computer. It shows one drive, **SLOT**, with a `Slot` folder. If you want to be
-   able to go back to LordNordyx's Slot, copy `Slot/System` somewhere first.
-3. Copy the zip's `System` folder into `Slot`, replacing the files there.
-4. Copy your games into `Slot/Games/GBA`, `Slot/Games/GBC` and `Slot/Games/GB`, and any BIOS files
+1. Format a card as FAT32. This erases it, so copy anything you want to keep off it first. If the
+   card ever held a system image (one written with Raspberry Pi Imager or balenaEtcher), wipe the
+   whole card rather than reformatting its partition, for example with SD Card Formatter's
+   *Overwrite format*: the old image's start-up code survives a normal format, and the Brick would
+   still try to start it.
+2. Download `slot-v<version>-brick-card.zip` from the
+   [latest release](https://github.com/luka-sj/slot-brick/releases/latest) and unpack it onto the
+   card. The card now holds a `Slot` folder and a `trimui` folder.
+3. Copy your games into `Slot/Games/GBA`, `Slot/Games/GBC` and `Slot/Games/GB`, and any BIOS files
    into `Slot/BIOS`.
-5. Eject the card, put it in the Brick and turn it on. Join your Wi-Fi network in Settings.
+4. Eject the card, put it in the Brick and turn it on. The first time, the Brick adds slot-brick to
+   its start-up and restarts by itself; from then on it starts straight into slot.
+5. Join your Wi-Fi network in slot's Settings. Networks saved in TrimUI's menu aren't used.
 
-After that, **Check for Updates** in Settings installs new slot-brick releases.
+After that, **Check for Updates** in Settings installs new slot-brick releases. After a TrimUI
+firmware update, slot-brick puts itself back the next time the Brick starts with the card in.
+
+To go back to TrimUI's menu for good, create an empty file named `UNINSTALL` in the card's `Slot`
+folder and restart the Brick. Delete the file to have slot-brick set itself up again.
 
 ## What works
 
@@ -74,7 +62,8 @@ After that, **Check for Updates** in Settings installs new slot-brick releases.
 | Link play | Working over Bluetooth. The Brick hosts and other slot devices join it. It can't join a game hosted on 5 GHz Wi-Fi, which other slot devices use, and says so |
 | Lights | Working, with an LEDs page in Settings: the buttons show the battery by default, and the top light and shoulders can have a colour too |
 | Updates | Working: Check for Updates installs this fork's releases |
-| Rumble, power off | Built, not checked on the Brick yet |
+| Power off, restart | Working |
+| Rumble | Built, not checked on the Brick yet |
 | Setting the clock over the internet | Not yet |
 
 To build it you need Rust (the version in `rust-toolchain.toml`), [zig](https://ziglang.org) and
@@ -82,8 +71,8 @@ To build it you need Rust (the version in `rust-toolchain.toml`), [zig](https://
 release zip.
 
 **Thanks.** slot is Brandon T. Kowalski's, and its art is Markus's.
-[LordNordyx's Slot-Brick](https://github.com/LordNordyx/Slot-Brick) port and its Slot OS showed how
-the Brick's hardware works, and are the reference for the hardware support here.
+[LordNordyx's Slot-Brick](https://github.com/LordNordyx/Slot-Brick) port showed how the Brick's
+hardware works, and is the reference for the hardware support here.
 
 **AI disclosure.** Like slot's own frontend, the Brick port is being put together with Claude and
 reviewed by me. This README, and the Brick drawn in its banner, were made by Claude too.

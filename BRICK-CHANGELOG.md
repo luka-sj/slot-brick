@@ -1,5 +1,13 @@
 # slot-brick changelog
 
+## [1.16.0.3]
+
+- slot-brick now runs on the firmware the Brick comes with. Unpack the new
+  `slot-v1.16.0.3-brick-card.zip` onto a FAT32 card and the Brick starts straight into slot
+  whenever the card is in; the README has the steps.
+- To go back to TrimUI's menu, create an empty `UNINSTALL` file in the card's `Slot` folder and
+  restart the Brick.
+
 ## [1.16.0.2]
 
 - GBA and Game Boy games no longer slow down or drop in pitch. The processor now runs at full
