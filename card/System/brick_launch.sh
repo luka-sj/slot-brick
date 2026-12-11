@@ -14,6 +14,9 @@ PAUSE="${BRICK_PAUSE:-1}"
 KILLALL="${BRICK_KILLALL:-killall}"
 INITD="${BRICK_INITD:-/etc/init.d}"
 WATCH="${BRICK_WATCH:-30}"
+RUNDIR="${BRICK_RUN:-/run}"
+MOUNTS="${BRICK_MOUNTS:-/proc/mounts}"
+MOUNT="${BRICK_MOUNT:-mount}"
 hook_at="$TRIMUI/runtrimui.sh"
 stock_at="$TRIMUI/runtrimui-stock.sh"
 mkdir -p "$logs"
@@ -41,6 +44,10 @@ if grep -q brick_launch.sh "$hook_at" 2> /dev/null; then
 	cmp -s "$root/System/brick_hook.sh" "$hook_at" ||
 		{ put_hook "$root/System/brick_hook.sh" && say "boot hook updated"; }
 fi
+
+[ -d "$RUNDIR" ] || mkdir -p "$RUNDIR"
+grep -q " $RUNDIR " "$MOUNTS" || $MOUNT -t tmpfs -o mode=0755,nosuid,nodev tmpfs "$RUNDIR"
+chmod 755 "$root/System/slot" "$root/System/"*.sh 2> /dev/null
 
 pin() {
 	[ -d "$GPIO/gpio$1" ] || echo "$1" > "$GPIO/export"

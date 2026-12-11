@@ -36,6 +36,9 @@ reset() {
 	printf '#!/bin/sh\necho data\n' > "$TMP/fake/trimui/systemval"
 	printf '#!/bin/sh\necho device >> "%s"\n' "$TMP/fake/usb" > "$TMP/fake/trimui/usb_device.sh"
 	printf '#!/bin/sh\necho off >> "%s"\n' "$TMP/fake/poweroff" > "$TMP/fake/off"
+	: > "$TMP/fake/mounts"
+	printf '#!/bin/sh\necho "$*" >> "%s"\n' "$TMP/fake/mounted" > "$TMP/fake/mount"
+	chmod +x "$TMP/fake/mount"
 	mkdir -p "$TMP/fake/initd"
 	for service in hciattach wpa_supplicant; do
 		printf '#!/bin/sh\necho "%s $1" >> "%s"\n' "$service" "$TMP/fake/services" > "$TMP/fake/initd/$service"
@@ -43,6 +46,8 @@ reset() {
 	done
 	chmod +x "$TMP/fake/trimui/systemval" "$TMP/fake/trimui/usb_device.sh" "$TMP/fake/off"
 	slot_at "$TMP/card/Slot"
+	echo "#!/bin/sh" > "$TMP/card/Slot/System/brick_udhcpc.sh"
+	chmod 644 "$TMP/card/Slot/System/brick_udhcpc.sh"
 }
 
 plan() {
@@ -52,7 +57,8 @@ plan() {
 launch() {
 	FAKE="$TMP/fake" BRICK_GPIO_SYS="$TMP/fake/gpio" BRICK_TRIMUI_BIN="$TMP/fake/trimui" \
 		BRICK_UPTIME="$TMP/fake/uptime" BRICK_POWEROFF="$TMP/fake/off" BRICK_PAUSE=0 \
-		BRICK_KILLALL=true BRICK_INITD="$TMP/fake/initd" BRICK_ROM="$TMP/fake/rom" BRICK_WATCH=0 sh "$LAUNCH" "$TMP/card/Slot"
+		BRICK_KILLALL=true BRICK_INITD="$TMP/fake/initd" BRICK_ROM="$TMP/fake/rom" BRICK_WATCH=0 BRICK_RUN="$TMP/fake/run" \
+		BRICK_MOUNTS="$TMP/fake/mounts" BRICK_MOUNT="$TMP/fake/mount" sh "$LAUNCH" "$TMP/card/Slot"
 }
 
 runs() {
@@ -72,8 +78,19 @@ grep -q "run root=$TMP/card/Slot os=1" "$TMP/fake/runs" || fail "slot did not ge
 [ "$(cat "$TMP/fake/usb")" = device ] || fail "the USB port was not put in device mode"
 grep -qx "hciattach stop" "$TMP/fake/services" || fail "TrimUI's hciattach was not stopped"
 grep -qx "wpa_supplicant stop" "$TMP/fake/services" || fail "TrimUI's Wi-Fi service was not stopped"
+[ -x "$TMP/card/Slot/System/brick_udhcpc.sh" ] || fail "the launcher did not make the card scripts executable"
+[ -d "$TMP/fake/run" ] || fail "the launcher did not make /run"
+grep -q "tmpfs.*$TMP/fake/run" "$TMP/fake/mounted" || fail "the launcher did not mount a tmpfs on /run"
+
 grep -q "exited with 64" "$TMP/card/Slot/Logs/slot.log" || fail "the last run's exit is not in slot.log"
 grep -q "exited with 66" "$TMP/card/Slot/Logs/slot.previous.log" || fail "the run before is not in slot.previous.log"
+
+reset
+mkdir -p "$TMP/fake/run"
+echo "tmpfs $TMP/fake/run tmpfs rw 0 0" > "$TMP/fake/mounts"
+plan "64 40"
+launch && rc=0 || rc=$?
+[ ! -f "$TMP/fake/mounted" ] || fail "the launcher mounted /run a second time"
 
 reset
 plan "0 30" "64 40"
