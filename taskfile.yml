@@ -10,6 +10,8 @@ vars:
   DSPERATE_COMMIT: 0688b410e0fc7f373023a7b4b0eb6caf48ce5f6d
   EXFATPROGS_VERSION: 1.4.3
   EXFATPROGS_SHA256: 4b5052cba6ff9f6dcb1c63eeeac328620472c5b0b3caf3d38e4ada50e75469d3
+  SYNCTHING_VERSION: 2.2.0
+  SYNCTHING_SHA256: b318c3e4952685cc339587a5039a704e5f6c74fe39dd734b5623306f83ae4a36
   SLOT_IN_PROCESS: >-
     --test bios --test core --test core_options --test e2e --test emu --test gb_palette_recolour --test gpsp --test gambatte_save
     --test link_ui --test mgba_gb_link --test mgba_link --test render_colour_correction
@@ -81,7 +83,7 @@ tasks:
     vars:
       BRICK_TESTS:
         sh: >-
-          git grep -l 'feature = "brick"' -- 'crates/*/tests/*.rs'
+          git grep -l -e 'feature = "brick"' -e 'feature = "syncthing"' -- 'crates/*/tests/*.rs'
           | sed -E 's#crates/([^/]+)/tests/(.+)\.rs#(package(\1) \& binary(\2))#'
           | paste -sd'|' -
     cmds:
@@ -181,6 +183,7 @@ tasks:
       - sh card/test-brick-udhcpc.sh
       - sh card/test-brick-launch.sh
       - sh card/test-brick-install.sh
+      - sh card/test-syncthing.sh
 
   core:
     desc: >-
@@ -590,6 +593,25 @@ tasks:
       - file target-device/device-ds/slot | grep -q aarch64
       - 'echo "built target-device/device-ds/slot"'
 
+  syncthing:brick:
+    desc: Fetch the pinned Syncthing release for the Brick (static aarch64) and check its sha256
+    status:
+      - test -f vendor/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/syncthing-linux-arm64-*.tar.gz
+        curl -fsSL -o vendor/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz \
+          "https://github.com/syncthing/syncthing/releases/download/v{{.SYNCTHING_VERSION}}/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz"
+        sum="$(if command -v sha256sum >/dev/null 2>&1; then sha256sum vendor/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz; else shasum -a 256 vendor/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz; fi | cut -d' ' -f1)"
+        if [ "$sum" != "{{.SYNCTHING_SHA256}}" ]; then
+          rm -f vendor/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz
+          echo "syncthing sha256 mismatch: got $sum" >&2
+          exit 1
+        fi
+      - 'echo "fetched vendor/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz"'
+
   build:brick:
     desc: >-
       Build for the TrimUI Brick with zig and cargo-zigbuild, linked against glibc 2.25 so it runs on
@@ -623,6 +645,7 @@ tasks:
       - task: core:gpsp
       - task: core:gambatte
       - task: web
+      - task: syncthing:brick
       - task: build:brick
         vars: { SLOT_VERSION: '{{.VERSION}}' }
       - rm -rf {{.OUT}}
@@ -656,8 +679,26 @@ tasks:
           cp "$p" "{{.SYS}}/licenses/mgba-$(basename "$p")"
         done
       - |
+        set -euo pipefail
+        v='{{.SYNCTHING_VERSION}}'
+        tmp="{{.OUT}}/syncthing-src"
+        mkdir -p "$tmp" "{{.SYS}}/syncthing" "{{.SYS}}/licenses"
+        tar -xzf "vendor/syncthing-linux-arm64-v${v}.tar.gz" --strip-components=1 -C "$tmp" \
+          "syncthing-linux-arm64-v${v}/syncthing" "syncthing-linux-arm64-v${v}/LICENSE.txt" "syncthing-linux-arm64-v${v}/AUTHORS.txt"
+        cp "$tmp/syncthing" "{{.SYS}}/syncthing/syncthing"
+        cp card/System/syncthing/start.sh "{{.SYS}}/syncthing/start.sh"
+        cp "$tmp/LICENSE.txt" "{{.SYS}}/licenses/syncthing-MPL-2.0.txt"
+        cp "$tmp/AUTHORS.txt" "{{.SYS}}/licenses/syncthing-AUTHORS.txt"
+        rm -rf "$tmp"
+        {
+          echo "version=${v}"
+          echo "source=https://github.com/syncthing/syncthing/archive/refs/tags/v${v}.tar.gz"
+          echo "binary=https://github.com/syncthing/syncthing/releases/download/v${v}/syncthing-linux-arm64-v${v}.tar.gz"
+          echo "sha256={{.SYNCTHING_SHA256}}"
+        } > "{{.SYS}}/licenses/syncthing-v${v}.meta"
+      - |
         set -eu
-        for f in slot mgba_libretro.so gpsp_libretro.so gambatte_libretro.so; do
+        for f in slot mgba_libretro.so gpsp_libretro.so gambatte_libretro.so syncthing/syncthing; do
           file "{{.SYS}}/$f" | grep -q aarch64
         done
         test -x "{{.SYS}}/slot"
