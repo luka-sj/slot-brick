@@ -12,7 +12,7 @@ const HIDDEN_BELOW: f32 = 0.25;
 const SHOWN_FROM: f32 = 0.5;
 
 fn edge_fade(canvas: Canvas, x: f32, w: f32) -> f32 {
-    if canvas.w <= OUT_W as f32 || w <= 0.0 {
+    if cfg!(feature = "brick") || canvas.w <= OUT_W as f32 || w <= 0.0 {
         return 1.0;
     }
     let shown = ((x + w).min(canvas.w) - x.max(0.0)).max(0.0) / w;
@@ -48,7 +48,7 @@ pub fn box_size(platform: Platform) -> (u32, u32) {
 const OMEGA: f32 = 16.0;
 const PART: f32 = 130.0;
 
-const SLOTS: i32 = 3;
+const SLOTS: i32 = if cfg!(feature = "brick") { 5 } else { 3 };
 
 pub const REPEAT_DELAY_MS: Millis = 400;
 
