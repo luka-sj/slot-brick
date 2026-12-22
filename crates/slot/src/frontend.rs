@@ -1600,6 +1600,7 @@ impl Frontend {
     }
 
     pub fn restart(&mut self) {
+        self.session.end_syncthing();
         self.session.close_audio();
         self.session.app_mut().restart();
     }
@@ -1622,11 +1623,13 @@ impl Frontend {
     }
 
     pub fn poweroff(&mut self) {
+        self.session.end_syncthing();
         self.session.close_audio();
         self.session.app_mut().poweroff();
     }
 
     pub fn stop(&mut self) {
+        self.session.end_syncthing();
         self.session.app_mut().end_server();
         self.session.app_mut().flush_resume();
         self.session.app_mut().settle_saves();

@@ -1,5 +1,7 @@
 #[cfg(feature = "brick")]
 mod brick;
+#[cfg(feature = "syncthing")]
+mod syncthing;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -712,6 +714,8 @@ pub struct App {
     brick_link: brick::Link,
     #[cfg(feature = "brick")]
     brick_leds: slot_power::LedSettings,
+    #[cfg(feature = "syncthing")]
+    syncthing: syncthing::Syncthing,
     snapshot: Option<Box<dyn Snapshot>>,
     core: Core,
     colour_pending: Option<bool>,
@@ -1253,6 +1257,8 @@ impl App {
             brick_link: brick::Link::default(),
             #[cfg(feature = "brick")]
             brick_leds: slot_power::LedSettings::default(),
+            #[cfg(feature = "syncthing")]
+            syncthing: syncthing::Syncthing::default(),
             snapshot: None,
             core: Core::default(),
             colour_pending: None,
@@ -1403,6 +1409,8 @@ impl App {
         app.controls = read_controls(root);
         #[cfg(feature = "brick")]
         app.load_leds(root);
+        #[cfg(feature = "syncthing")]
+        app.load_syncthing(root);
         if turbo_off {
             app.turbo_off_moves_to_controls(root);
         }

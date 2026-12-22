@@ -42,6 +42,8 @@ pub struct Session {
     fixed_present: bool,
     sunlight_sent: Option<u8>,
     buzz_ends: Option<Instant>,
+    #[cfg(feature = "syncthing")]
+    syncthing: crate::syncthing::Runner,
 }
 
 impl Session {
@@ -72,6 +74,8 @@ impl Session {
             fixed_present: false,
             sunlight_sent: None,
             buzz_ends: None,
+            #[cfg(feature = "syncthing")]
+            syncthing: crate::syncthing::Runner::default(),
         };
         // A game left running comes straight back. Its core loads on its own thread, so start it
         // now and let the card read overlap the rest of the boot. Waiting for the first update
@@ -123,6 +127,11 @@ impl Session {
 
     pub fn close_audio(&mut self) {
         self.sink.close();
+    }
+
+    pub fn end_syncthing(&mut self) {
+        #[cfg(feature = "syncthing")]
+        self.syncthing.end();
     }
 
     pub fn rumble(&mut self, strength: u16) {
@@ -410,6 +419,11 @@ impl Session {
             self.play_print_cue(cue);
         }
         self.sync_core();
+        #[cfg(feature = "syncthing")]
+        {
+            let running = self.syncthing.sync(&self.root, self.app.syncthing_wanted());
+            self.app.set_syncthing_running(running);
+        }
         self.sync_reload();
         if !self.has_core() {
             for action in self.gestures.drop_ff_latch() {

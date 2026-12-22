@@ -8,6 +8,7 @@ license.workspace = true
 [features]
 nds = ["slot-store/nds"]
 brick = []
+syncthing = []
 
 [dependencies]
 fontdue = { workspace = true }

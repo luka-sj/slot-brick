@@ -75,6 +75,8 @@ pub mod state_writer;
 pub mod studio;
 pub mod studio_faces;
 pub mod studio_view;
+#[cfg(feature = "syncthing")]
+pub mod syncthing;
 pub mod thumb;
 pub mod unwrap_scene;
 pub mod update;
