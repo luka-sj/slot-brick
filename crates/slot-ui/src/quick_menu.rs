@@ -160,11 +160,15 @@ pub enum QuickRow {
     LedButtons,
     #[cfg(feature = "brick")]
     LedShoulders,
+    #[cfg(feature = "syncthing")]
+    Syncthing,
 }
 
 impl QuickRow {
     pub const ALL: [QuickRow;
-        135 + cfg!(feature = "nds") as usize + 7 * cfg!(feature = "brick") as usize] = [
+        135 + cfg!(feature = "nds") as usize
+            + 7 * cfg!(feature = "brick") as usize
+            + cfg!(feature = "syncthing") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -316,6 +320,8 @@ impl QuickRow {
         QuickRow::LedButtons,
         #[cfg(feature = "brick")]
         QuickRow::LedShoulders,
+        #[cfg(feature = "syncthing")]
+        QuickRow::Syncthing,
     ];
 
     pub const MAIN: [QuickRow; 6 + cfg!(feature = "brick") as usize] = [
@@ -352,8 +358,11 @@ impl QuickRow {
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
 
-    pub const NETWORK: [QuickRow; 3 + cfg!(feature = "nds") as usize] = [
+    pub const NETWORK: [QuickRow;
+        3 + cfg!(feature = "nds") as usize + cfg!(feature = "syncthing") as usize] = [
         QuickRow::Server,
+        #[cfg(feature = "syncthing")]
+        QuickRow::Syncthing,
         QuickRow::Romm,
         QuickRow::FetchArt,
         #[cfg(feature = "nds")]
@@ -600,6 +609,8 @@ impl QuickRow {
             QuickRow::FetchArt | QuickRow::Romm | QuickRow::Server => &QuickRow::NETWORK,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => &QuickRow::NETWORK,
+            #[cfg(feature = "syncthing")]
+            QuickRow::Syncthing => &QuickRow::NETWORK,
             QuickRow::RommProtocol
             | QuickRow::RommServer
             | QuickRow::RommPort
@@ -879,6 +890,8 @@ impl QuickRow {
             QuickRow::LedButtons => "Buttons",
             #[cfg(feature = "brick")]
             QuickRow::LedShoulders => "Shoulders",
+            #[cfg(feature = "syncthing")]
+            QuickRow::Syncthing => "Syncthing",
         }
     }
 
@@ -889,6 +902,10 @@ impl QuickRow {
         }
         #[cfg(feature = "brick")]
         if self == QuickRow::Leds {
+            return true;
+        }
+        #[cfg(feature = "syncthing")]
+        if self == QuickRow::Syncthing {
             return true;
         }
         matches!(

@@ -9,6 +9,7 @@ use common::{app_playing_in, boot, tmp_root_with_carts};
 use slot::app::{App, Phase};
 use slot::session::Session;
 use slot_input::{Action, Btn};
+use slot_ui::{PairSlot, QuickRow};
 use tempfile::TempDir;
 
 fn card(script: bool, switch: Option<&str>) -> TempDir {
@@ -186,4 +187,168 @@ fn the_session_runs_the_script_while_it_is_wanted_and_ends_it() {
     let proc_dir = Path::new("/proc").join(pid.trim());
     s.end_syncthing();
     assert!(!proc_dir.exists(), "slot quitting ends it");
+}
+
+fn press(a: &mut App, btn: Btn) {
+    a.apply(Action::GbaDown(btn));
+    a.apply(Action::GbaUp(btn));
+}
+
+fn settle(a: &mut App) {
+    for _ in 0..4 {
+        let t = a.now();
+        a.tick_ms(t + 1_000);
+    }
+}
+
+fn to_tools_row(a: &mut App, row: QuickRow) {
+    a.apply(Action::QuickMenu);
+    for _ in 0..12 {
+        if a.quick_menu() == Some(QuickRow::Network) {
+            break;
+        }
+        press(a, Btn::Down);
+    }
+    press(a, Btn::A);
+    for _ in 0..6 {
+        if a.quick_menu() == Some(row) {
+            break;
+        }
+        press(a, Btn::Down);
+    }
+    assert_eq!(a.quick_menu(), Some(row), "{:?}", a.hidden_rows());
+}
+
+fn open_screen(a: &mut App) {
+    to_tools_row(a, QuickRow::Syncthing);
+    press(a, Btn::A);
+    assert!(matches!(a.phase(), Phase::Syncthing), "{:?}", a.phase());
+}
+
+fn lines(slots: &[(PairSlot, &str)]) -> Vec<(PairSlot, String)> {
+    slots.iter().map(|(s, t)| (*s, t.to_string())).collect()
+}
+
+#[test]
+fn syncthing_follows_gamebit_on_the_tools_page() {
+    assert_eq!(QuickRow::NETWORK[1], QuickRow::Syncthing);
+    assert_eq!(QuickRow::Syncthing.label(), "Syncthing");
+    assert_eq!(QuickRow::Syncthing.parent(), Some(QuickRow::Network));
+    assert!(QuickRow::Syncthing.opens());
+    assert!(QuickRow::Syncthing.centred());
+    assert_eq!(
+        QuickRow::ALL[QuickRow::Syncthing.index()],
+        QuickRow::Syncthing
+    );
+}
+
+#[test]
+fn tools_has_no_syncthing_row_without_the_script() {
+    let d = card(false, Some("on\n"));
+    let a = boot(d.path());
+    assert!(a.hidden_rows().contains(&QuickRow::Syncthing));
+
+    let d = card(true, None);
+    let a = boot(d.path());
+    assert!(!a.hidden_rows().contains(&QuickRow::Syncthing));
+}
+
+#[test]
+fn the_syncthing_row_waits_for_wifi() {
+    let d = card_with_syncthing_on();
+    let mut a = boot(d.path());
+    to_tools_row(&mut a, QuickRow::Syncthing);
+    press(&mut a, Btn::A);
+    assert!(a.update_text().is_some(), "no network notice");
+    assert_eq!(a.quick_menu(), Some(QuickRow::Syncthing));
+}
+
+#[test]
+fn the_syncthing_screen_shows_the_web_page_and_goes_back_to_its_row() {
+    let d = card_with_syncthing_on();
+    let mut a = boot(d.path());
+    common::connect(&mut a);
+    open_screen(&mut a);
+    assert!(
+        a.syncthing_wanted(),
+        "it keeps running behind its own screen"
+    );
+    let view = a.pair_view().expect("the screen has a view");
+    assert_eq!(view.url.as_deref(), Some("http://192.168.1.42:8384"));
+    assert_eq!(
+        view.lines,
+        lines(&[
+            (PairSlot::Scan, "Scan with"),
+            (PairSlot::Phone, "Your phone"),
+            (PairSlot::Enter, "Or go to"),
+            (PairSlot::Code, "192.168.1.42:8384"),
+            (PairSlot::Status, "Not running"),
+        ])
+    );
+    a.set_syncthing_running(true);
+    let view = a.pair_view().unwrap();
+    assert_eq!(
+        view.lines.last(),
+        Some(&(PairSlot::Status, "Running".to_string()))
+    );
+    press(&mut a, Btn::B);
+    assert_eq!(a.quick_menu(), Some(QuickRow::Syncthing));
+    assert!(a.pair_view().is_none());
+
+    press(&mut a, Btn::A);
+    assert!(matches!(a.phase(), Phase::Syncthing), "{:?}", a.phase());
+    a.apply(Action::QuickMenu);
+    assert_eq!(a.quick_menu(), Some(QuickRow::Syncthing));
+    assert!(a.syncthing_on(), "leaving the screen keeps the switch");
+}
+
+#[test]
+fn losing_wifi_on_the_syncthing_screen_goes_back_to_its_row() {
+    let d = card_with_syncthing_on();
+    let mut a = boot(d.path());
+    common::connect(&mut a);
+    open_screen(&mut a);
+    a.wifi_send(slot::wifi::Cmd::Disconnect);
+    settle(&mut a);
+    assert!(!a.wifi_up());
+    assert_eq!(a.quick_menu(), Some(QuickRow::Syncthing));
+    assert!(a.update_text().is_some(), "no network notice");
+}
+
+#[test]
+fn a_on_the_syncthing_screen_turns_it_on_and_off_and_the_card_keeps_it() {
+    let d = card(true, None);
+    let mut a = boot(d.path());
+    common::connect(&mut a);
+    open_screen(&mut a);
+    let off = a.pair_view().expect("the screen has a view");
+    assert_eq!(off.url, None);
+    assert_eq!(
+        off.lines,
+        lines(&[(PairSlot::Scan, "Syncthing"), (PairSlot::Phone, "is off")])
+    );
+
+    press(&mut a, Btn::A);
+    assert!(matches!(a.phase(), Phase::Syncthing), "{:?}", a.phase());
+    assert!(a.syncthing_on());
+    assert!(a.syncthing_wanted());
+    assert_eq!(
+        std::fs::read_to_string(switch_file(d.path())).unwrap(),
+        "on\n"
+    );
+    assert_eq!(
+        a.pair_view().and_then(|v| v.url).as_deref(),
+        Some("http://192.168.1.42:8384")
+    );
+    assert!(boot(d.path()).syncthing_on(), "a fresh boot comes up on");
+
+    press(&mut a, Btn::A);
+    assert!(!a.syncthing_on());
+    assert!(!a.syncthing_wanted());
+    assert_eq!(
+        std::fs::read_to_string(switch_file(d.path())).unwrap(),
+        "off\n"
+    );
+    assert_eq!(a.pair_view(), Some(off));
+    assert!(!boot(d.path()).syncthing_on());
 }

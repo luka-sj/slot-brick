@@ -83,7 +83,7 @@ tasks:
     vars:
       BRICK_TESTS:
         sh: >-
-          git grep -l -e 'feature = "brick"' -e 'feature = "syncthing"' -- 'crates/*/tests/*.rs'
+          git grep -l -e 'feature = "brick"' -e '^#!\[cfg(feature = "syncthing")\]' -- 'crates/*/tests/*.rs'
           | sed -E 's#crates/([^/]+)/tests/(.+)\.rs#(package(\1) \& binary(\2))#'
           | paste -sd'|' -
     cmds:

@@ -150,6 +150,12 @@ impl NetworkSync {
             let (id, w, _) = up(&face);
             (id, w)
         });
+        #[cfg(feature = "syncthing")]
+        let back = [false, true].map(|light| {
+            let [face, _] = prompt_legends(footer_ink(light), "Back", "Join");
+            let (id, w, _) = up(&face);
+            (id, w)
+        });
         let mut word = |w: &str| {
             [false, true].map(|light| {
                 let [_, face] = prompt_legends(footer_ink(light), "Back", w);
@@ -165,6 +171,12 @@ impl NetworkSync {
             connect: word("Connect"),
             disconnect: word("Disconnect"),
             forget: word("Forget"),
+            #[cfg(feature = "syncthing")]
+            back,
+            #[cfg(feature = "syncthing")]
+            turn_on: word("Turn On"),
+            #[cfg(feature = "syncthing")]
+            turn_off: word("Turn Off"),
         });
         let [no, yes] = prompt_legends(footer_ink(false), "Cancel", "Forget");
         self.forget = [menu_face("Forget"), no, yes].iter().map(&mut up).collect();

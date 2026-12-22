@@ -1,8 +1,10 @@
 use std::path::Path;
 
+use slot_input::{Action, Btn};
 use slot_store::{atomic_write, CONFIG_DIR};
+use slot_ui::{QuickRow, TexId};
 
-use super::{App, Phase};
+use super::{App, NetLegends, NetNotice, PairView, Phase, UpdateState};
 
 const SWITCH_FILE: &str = "syncthing.txt";
 
@@ -56,5 +58,80 @@ impl App {
             eprintln!("slot: syncthing: {e}");
         }
         self.card_writes.wrote("syncthing", &written);
+    }
+
+    pub(super) fn hide_syncthing(&self, hidden: &mut Vec<QuickRow>) {
+        if !self.syncthing.on_card {
+            hidden.push(QuickRow::Syncthing);
+        }
+    }
+
+    pub(super) fn syncthing_input(&mut self, action: Action) {
+        match action {
+            Action::GbaDown(Btn::A) => self.set_syncthing_on(!self.syncthing.on),
+            Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                self.phase = Phase::QuickMenu {
+                    row: QuickRow::Syncthing,
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn syncthing_view(&self) -> PairView {
+        use slot_ui::PairSlot::*;
+        if !self.syncthing.on {
+            return PairView {
+                url: None,
+                lines: vec![(Scan, "Syncthing".into()), (Phone, "is off".into())],
+            };
+        }
+        let Some(ip) = &self.wifi().status.ip else {
+            return PairView {
+                url: None,
+                lines: vec![(Scan, "No network".into())],
+            };
+        };
+        let address = format!("{ip}:{}", crate::syncthing::GUI_PORT);
+        let status = if self.syncthing.running {
+            "Running"
+        } else {
+            "Not running"
+        };
+        PairView {
+            url: Some(format!("http://{address}")),
+            lines: vec![
+                (Scan, "Scan with".into()),
+                (Phone, "Your phone".into()),
+                (Enter, "Or go to".into()),
+                (Code, address),
+                (Status, status.into()),
+            ],
+        }
+    }
+
+    pub(super) fn syncthing_legends(
+        &self,
+        net: &NetLegends,
+        light: usize,
+    ) -> Option<[(TexId, u32); 2]> {
+        if !matches!(self.phase, Phase::Syncthing) {
+            return None;
+        }
+        let toggle = if self.syncthing.on {
+            net.turn_off
+        } else {
+            net.turn_on
+        };
+        Some([net.back[light], toggle[light]])
+    }
+
+    pub(super) fn leave_syncthing_without_wifi(&mut self) {
+        if matches!(self.phase, Phase::Syncthing) && self.update.is_none() && !self.wifi_up() {
+            self.phase = Phase::QuickMenu {
+                row: QuickRow::Syncthing,
+            };
+            self.set_update(Some(UpdateState::Notice(NetNotice::NoNetwork)));
+        }
     }
 }

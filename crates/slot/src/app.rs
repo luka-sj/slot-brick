@@ -456,6 +456,7 @@ pub enum Phase {
         row: usize,
     },
     RommPair,
+    Syncthing,
     Unwrap {
         stem: String,
     },
@@ -497,6 +498,12 @@ pub struct NetLegends {
     pub retry: [(TexId, u32); 2],
     pub disconnect: [(TexId, u32); 2],
     pub forget: [(TexId, u32); 2],
+    #[cfg(feature = "syncthing")]
+    pub back: [(TexId, u32); 2],
+    #[cfg(feature = "syncthing")]
+    pub turn_on: [(TexId, u32); 2],
+    #[cfg(feature = "syncthing")]
+    pub turn_off: [(TexId, u32); 2],
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -3078,6 +3085,8 @@ impl App {
             | QuickRow::LedTop
             | QuickRow::LedButtons
             | QuickRow::LedShoulders => self.led_value(row),
+            #[cfg(feature = "syncthing")]
+            QuickRow::Syncthing => None,
         }
     }
 
@@ -3841,6 +3850,8 @@ impl App {
         if self.romm.protocol == crate::romm::Protocol::Http {
             hidden.push(QuickRow::RommSelfSigned);
         }
+        #[cfg(feature = "syncthing")]
+        self.hide_syncthing(&mut hidden);
         hidden
     }
 
@@ -6348,6 +6359,8 @@ impl App {
             Phase::NetworkScan { .. } => self.network_scan_input(action),
             Phase::NetworkPage { .. } => self.network_page_input(action),
             Phase::RommPair => self.pair_input(action),
+            #[cfg(feature = "syncthing")]
+            Phase::Syncthing => self.syncthing_input(action),
             _ => {}
         }
     }
@@ -6726,6 +6739,12 @@ impl App {
             | QuickRow::LedTop
             | QuickRow::LedButtons
             | QuickRow::LedShoulders => self.open_led_row(row),
+            #[cfg(feature = "syncthing")]
+            QuickRow::Syncthing if !self.wifi_up() => {
+                self.set_update(Some(UpdateState::Notice(NetNotice::NoNetwork)));
+            }
+            #[cfg(feature = "syncthing")]
+            QuickRow::Syncthing => self.phase = Phase::Syncthing,
         }
     }
 
@@ -7071,6 +7090,8 @@ impl App {
             | QuickRow::LedTop
             | QuickRow::LedButtons
             | QuickRow::LedShoulders => return self.step_leds(row, right),
+            #[cfg(feature = "syncthing")]
+            QuickRow::Syncthing => return,
         }
         self.persist();
     }
@@ -8370,6 +8391,7 @@ impl App {
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
                 | Phase::RommPair
+                | Phase::Syncthing
                 | Phase::Polaroids { .. }
                 | Phase::SetClock { .. }
         );
@@ -8652,7 +8674,7 @@ impl App {
                 self.draw_networks(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
-            Phase::RommPair => {
+            Phase::RommPair | Phase::Syncthing => {
                 self.draw_pair(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
@@ -11341,6 +11363,8 @@ impl App {
             };
             self.set_update(Some(UpdateState::Notice(NetNotice::NoNetwork)));
         }
+        #[cfg(feature = "syncthing")]
+        self.leave_syncthing_without_wifi();
     }
 
     pub fn take_core_stale(&mut self) -> bool {
@@ -11374,6 +11398,7 @@ impl App {
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
                 | Phase::RommPair
+                | Phase::Syncthing
                 | Phase::Unwrap { .. }
         ) && self.seated_cart().is_none()
             && !self.link_active()
@@ -14100,6 +14125,10 @@ impl App {
 
     pub fn pair_view(&self) -> Option<PairView> {
         use slot_ui::PairSlot::*;
+        #[cfg(feature = "syncthing")]
+        if matches!(self.phase, Phase::Syncthing) {
+            return Some(self.syncthing_view());
+        }
         if !matches!(self.phase, Phase::RommPair) {
             return None;
         }
@@ -14155,6 +14184,11 @@ impl App {
             return;
         };
         let light = self.light() as usize;
+        #[cfg(feature = "syncthing")]
+        if let Some([back, toggle]) = self.syncthing_legends(net, light) {
+            self.draw_side_legend(back, false, self.legend_y(), out);
+            return self.draw_side_legend(toggle, true, self.legend_y(), out);
+        }
         self.draw_side_legend(net.cancel[light], false, self.legend_y(), out);
         if self.pair_retryable() {
             self.draw_side_legend(net.retry[light], true, self.legend_y(), out);

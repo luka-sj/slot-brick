@@ -622,6 +622,8 @@ fn tools_holds_the_online_tools() {
         QuickRow::NETWORK,
         [
             QuickRow::Server,
+            #[cfg(feature = "syncthing")]
+            QuickRow::Syncthing,
             QuickRow::Romm,
             QuickRow::FetchArt,
             #[cfg(feature = "nds")]
@@ -632,6 +634,8 @@ fn tools_holds_the_online_tools() {
         QuickRow::NETWORK.map(QuickRow::label),
         [
             "Gamebit",
+            #[cfg(feature = "syncthing")]
+            "Syncthing",
             "RomM",
             "Fetch Missing Art",
             #[cfg(feature = "nds")]
@@ -647,8 +651,9 @@ fn tools_holds_the_online_tools() {
     let (_d, mut a, _) = on_carousel();
     common::connect(&mut a);
     for row in QuickRow::NETWORK {
-        let shown =
-            (row != QuickRow::Romm || cfg!(feature = "romm")) && row.label() != "Fetch Box Art";
+        let shown = (row != QuickRow::Romm || cfg!(feature = "romm"))
+            && row.label() != "Fetch Box Art"
+            && row.label() != "Syncthing";
         assert_eq!(!a.hidden_rows().contains(&row), shown, "{row:?}");
     }
 }
