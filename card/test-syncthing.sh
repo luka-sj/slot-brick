@@ -19,6 +19,7 @@ reset() {
 		#!/bin/sh
 		echo "$*" > "$OUT"
 		echo "home=$HOME" >> "$OUT"
+		echo "certs=$SSL_CERT_FILE" >> "$OUT"
 	FAKE
 	chmod +x "$TMP/card/System/syncthing/syncthing"
 	printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/pidof"
@@ -40,6 +41,7 @@ args="$(head -n 1 "$TMP/out" 2> /dev/null || true)"
 want="serve --home=$TMP/udisk/syncthing --no-browser --no-upgrade --gui-address=0.0.0.0:8384 --log-file=$TMP/card/Logs/syncthing.log --log-max-size=262144 --log-max-old-files=1"
 [ "$args" = "$want" ] || fail "arguments were: $args"
 grep -qxF "home=$TMP/card" "$TMP/out" || fail "HOME was not the card root"
+grep -qxF "certs=$TMP/card/System/syncthing/cacert.pem" "$TMP/out" || fail "SSL_CERT_FILE was not the bundled CA list"
 [ -d "$TMP/udisk/syncthing" ] || fail "the home folder was not made"
 [ -d "$TMP/card/Logs" ] || fail "the log folder was not made"
 

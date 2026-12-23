@@ -12,6 +12,8 @@ vars:
   EXFATPROGS_SHA256: 4b5052cba6ff9f6dcb1c63eeeac328620472c5b0b3caf3d38e4ada50e75469d3
   SYNCTHING_VERSION: 2.2.0
   SYNCTHING_SHA256: b318c3e4952685cc339587a5039a704e5f6c74fe39dd734b5623306f83ae4a36
+  CACERT_DATE: '2026-12-03'
+  CACERT_SHA256: e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12
   SLOT_IN_PROCESS: >-
     --test bios --test core --test core_options --test e2e --test emu --test gb_palette_recolour --test gpsp --test gambatte_save
     --test link_ui --test mgba_gb_link --test mgba_link --test render_colour_correction
@@ -612,6 +614,26 @@ tasks:
         fi
       - 'echo "fetched vendor/syncthing-linux-arm64-v{{.SYNCTHING_VERSION}}.tar.gz"'
 
+  cacert:brick:
+    desc: >-
+      Fetch the pinned Mozilla CA list from curl.se and check its sha256. TrimUI's firmware has no CA
+      list, and the Brick's Syncthing needs one to reach its discovery and relay servers
+    status:
+      - test -f vendor/cacert-{{.CACERT_DATE}}.pem
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/cacert-*.pem
+        curl -fsSL -o vendor/cacert-{{.CACERT_DATE}}.pem "https://curl.se/ca/cacert-{{.CACERT_DATE}}.pem"
+        sum="$(if command -v sha256sum >/dev/null 2>&1; then sha256sum vendor/cacert-{{.CACERT_DATE}}.pem; else shasum -a 256 vendor/cacert-{{.CACERT_DATE}}.pem; fi | cut -d' ' -f1)"
+        if [ "$sum" != "{{.CACERT_SHA256}}" ]; then
+          rm -f vendor/cacert-{{.CACERT_DATE}}.pem
+          echo "cacert sha256 mismatch: got $sum" >&2
+          exit 1
+        fi
+      - 'echo "fetched vendor/cacert-{{.CACERT_DATE}}.pem"'
+
   build:brick:
     desc: >-
       Build for the TrimUI Brick with zig and cargo-zigbuild, linked against glibc 2.25 so it runs on
@@ -646,6 +668,7 @@ tasks:
       - task: core:gambatte
       - task: web
       - task: syncthing:brick
+      - task: cacert:brick
       - task: build:brick
         vars: { SLOT_VERSION: '{{.VERSION}}' }
       - rm -rf {{.OUT}}
@@ -687,6 +710,7 @@ tasks:
           "syncthing-linux-arm64-v${v}/syncthing" "syncthing-linux-arm64-v${v}/LICENSE.txt" "syncthing-linux-arm64-v${v}/AUTHORS.txt"
         cp "$tmp/syncthing" "{{.SYS}}/syncthing/syncthing"
         cp card/System/syncthing/start.sh "{{.SYS}}/syncthing/start.sh"
+        cp "vendor/cacert-{{.CACERT_DATE}}.pem" "{{.SYS}}/syncthing/cacert.pem"
         cp "$tmp/LICENSE.txt" "{{.SYS}}/licenses/syncthing-MPL-2.0.txt"
         cp "$tmp/AUTHORS.txt" "{{.SYS}}/licenses/syncthing-AUTHORS.txt"
         rm -rf "$tmp"
@@ -696,6 +720,12 @@ tasks:
           echo "binary=https://github.com/syncthing/syncthing/releases/download/v${v}/syncthing-linux-arm64-v${v}.tar.gz"
           echo "sha256={{.SYNCTHING_SHA256}}"
         } > "{{.SYS}}/licenses/syncthing-v${v}.meta"
+        {
+          echo "file=syncthing/cacert.pem"
+          echo "license=MPL-2.0, see syncthing-MPL-2.0.txt"
+          echo "source=https://curl.se/ca/cacert-{{.CACERT_DATE}}.pem"
+          echo "sha256={{.CACERT_SHA256}}"
+        } > "{{.SYS}}/licenses/cacert-{{.CACERT_DATE}}.meta"
       - |
         set -eu
         for f in slot mgba_libretro.so gpsp_libretro.so gambatte_libretro.so syncthing/syncthing; do
