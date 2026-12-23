@@ -2747,7 +2747,9 @@ impl App {
         if self.scale_choices(self.playing_platform()).len() < 2 {
             hidden.push(QuickRow::Scale);
         }
-        if self.stretch_choices(self.playing_platform()).len() < 2 {
+        if self.stretch_choices(self.playing_platform()).len() < 2
+            || self.overlay_holds_the_picture()
+        {
             hidden.push(QuickRow::Stretch);
         }
         if self.single_cart() {
@@ -4198,7 +4200,7 @@ impl App {
         let platform = self.playing_platform();
         video_mode::picture_for(
             platform,
-            self.video_mode,
+            self.shown_video_mode(),
             self.drawn_scale(platform),
             self.resolved_stretch(platform),
         )
@@ -4386,8 +4388,24 @@ impl App {
     pub fn picture_fills(&self) -> bool {
         match self.playing_platform().hardware() {
             Platform::Gba => self.picture().0 == Sizing::Panel && self.game_layout().panel,
-            _ => self.video_mode == VideoMode::Stretch,
+            _ => self.shown_video_mode() == VideoMode::Stretch,
         }
+    }
+
+    fn shown_video_mode(&self) -> VideoMode {
+        match self.overlay_holds_the_picture() {
+            true => VideoMode::Actual,
+            false => self.video_mode,
+        }
+    }
+
+    fn overlay_holds_the_picture(&self) -> bool {
+        let platform = self.playing_platform();
+        cfg!(feature = "brick")
+            && matches!(platform, Platform::Gb | Platform::Gbc)
+            && self
+                .resolved_overlay(platform)
+                .is_some_and(|e| e.both.is_some())
     }
 
     fn slot_owns_the_shoulders(&self) -> bool {
@@ -6306,14 +6324,16 @@ impl App {
                 Action::GbaDown(Btn::L1)
                     if self.slot_owns_the_shoulders()
                         && !self.bound_to_game(Btn::L1)
-                        && !self.kid_locked() =>
+                        && !self.kid_locked()
+                        && !self.overlay_holds_the_picture() =>
                 {
                     self.set_picture(VideoMode::Stretch)
                 }
                 Action::GbaDown(Btn::R1)
                     if self.slot_owns_the_shoulders()
                         && !self.bound_to_game(Btn::R1)
-                        && !self.kid_locked() =>
+                        && !self.kid_locked()
+                        && !self.overlay_holds_the_picture() =>
                 {
                     self.set_picture(VideoMode::Actual)
                 }
