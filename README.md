@@ -15,8 +15,8 @@
 
 **The goal** is the same slot, on the Brick's 4:3 1024×768 screen. Only what the Brick's hardware
 needs changes: the screen, the GPU, the buttons, power and sleep, Wi-Fi, Bluetooth and the lights.
-There are no extra systems, so it stays a port of slot. The two Brick extras are a settings page
-for the lights and a night mode on the FN switch.
+There are no extra systems, so it stays a port of slot. The Brick extras are a settings page for
+the lights, a night mode on the FN switch, and Syncthing, built in and off until you turn it on.
 
 **How it's built.** Everything for the Brick sits behind a `brick` build feature, the same way slot
 handles the RG DS+. The fork follows slot's 1.16 releases, the last ones that run on 4:3 screens,
@@ -63,6 +63,7 @@ folder and restart the Brick. Delete the file to have slot-brick set itself up a
 | Lights | Working, with an LEDs page in Settings: the buttons show the battery by default, and the top light and shoulders can have a colour too |
 | Updates | Working: Check for Updates installs this fork's releases |
 | Power off, restart | Working |
+| Syncthing | Working: Settings → Tools → Syncthing turns it on and shows the address of its web page |
 | Rumble | Built, not checked on the Brick yet |
 | Setting the clock over the internet | Not yet |
 

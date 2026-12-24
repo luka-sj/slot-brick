@@ -1,5 +1,21 @@
 # slot-brick changelog
 
+## [1.16.0.4]
+
+- Syncthing now comes with slot-brick, to keep folders such as your saves in step with your
+  other devices. It's off until you turn it on in Settings → Tools → Syncthing, which then shows
+  a QR code and the address of Syncthing's web page, where you pair devices and pick folders.
+- Syncthing runs while you're on the shelf and in the menus, and stops while you play and while
+  the Brick sleeps. Its settings stay on the Brick's internal storage, so changing cards keeps
+  the pairing.
+- Syncthing's web page has no password at first. Set one in its Settings → GUI.
+- Game Boy and Game Boy Color games stay at their normal size while a full-screen overlay is
+  picked, because the overlay doesn't stretch with them. L1, R1 and the Stretch row come back
+  when the overlay is off. Tile overlays still stretch.
+- Carts at the screen edges now slide in and out smoothly when you scroll the shelf, instead of
+  popping in late or blinking out, also while holding Left or Right.
+- The download is bigger, about 26 MB, because Syncthing is included.
+
 ## [1.16.0.3]
 
 - slot-brick now runs on the firmware the Brick comes with. Unpack the new
