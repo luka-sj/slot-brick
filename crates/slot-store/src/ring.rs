@@ -9,6 +9,7 @@ pub const RING_MAX: usize = 10;
 const STATE_EXT: &str = "state";
 const THUMB_EXT: &str = "png";
 const RESUME: &str = "resume";
+const MARK_EXT: &str = "save";
 const REFUSED: &str = "resume-refused";
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -98,6 +99,27 @@ impl StateRing {
         self.path(RESUME, STATE_EXT).is_file()
     }
 
+    pub fn resume_modified(&self) -> Option<std::time::SystemTime> {
+        std::fs::metadata(self.path(RESUME, STATE_EXT))
+            .and_then(|m| m.modified())
+            .ok()
+    }
+
+    pub fn write_resume_mark(&self, mark: &str) -> std::io::Result<()> {
+        if self.read_resume_mark()?.as_deref() == Some(mark) {
+            return Ok(());
+        }
+        atomic_write(&self.path(RESUME, MARK_EXT), mark.as_bytes())
+    }
+
+    pub fn read_resume_mark(&self) -> std::io::Result<Option<String>> {
+        match std::fs::read(self.path(RESUME, MARK_EXT)) {
+            Ok(b) => Ok(Some(String::from_utf8_lossy(&b).into_owned())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn retire_resume(&self, stamp: &str) -> std::io::Result<Option<PathBuf>> {
         let from = self.path(RESUME, STATE_EXT);
         if !from.exists() {
@@ -105,6 +127,7 @@ impl StateRing {
         }
         let to = self.free_refused(stamp);
         std::fs::rename(&from, &to)?;
+        let _ = std::fs::remove_file(self.path(RESUME, MARK_EXT));
         sync_dir(&to);
         Ok(Some(to))
     }

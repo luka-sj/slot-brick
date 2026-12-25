@@ -1,5 +1,6 @@
 const MGBA: usize = 48;
 const GAMBATTE: usize = 8;
+const ARMGBA: usize = 80;
 
 const WRAP: u64 = 0x1FF * 86_400;
 
@@ -10,6 +11,17 @@ pub fn convert(tail: &[u8], want: usize, now: u64) -> Option<Vec<u8>> {
             u64::from_le_bytes(tail.try_into().ok()?),
             now,
         )),
+        _ => None,
+    }
+}
+
+/// The unix time a cartridge clock started from, as Gambatte and RetroArch keep it.
+pub fn start(tail: &[u8]) -> Option<u64> {
+    let first = |t: &[u8]| t[..8].try_into().ok().map(u64::from_le_bytes);
+    match tail.len() {
+        GAMBATTE => first(tail),
+        MGBA => Some(mgba_to_gambatte(tail)),
+        ARMGBA if &tail[8..12] == b"aGBm" => first(tail),
         _ => None,
     }
 }

@@ -49,7 +49,7 @@ fn eject_clears_the_slot_only_after_the_state_is_durable() {
     let r = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
     assert_eq!(r.read_resume().unwrap().unwrap().len(), 1024);
     assert_eq!(
-        std::fs::read(d.path().join("Saves/GBA/Emerald.sav")).unwrap(),
+        std::fs::read(d.path().join("Saves/GBA/Emerald.srm")).unwrap(),
         b"savdata"
     );
     assert!(
@@ -81,7 +81,7 @@ fn a_resume_that_cannot_be_written_leaves_the_cart_in_the_slot() {
 fn an_unchanged_battery_save_is_not_rewritten() {
     let d = tmp_root_with_carts(&["Emerald"]);
     std::fs::create_dir_all(d.path().join("Saves/GBA")).unwrap();
-    std::fs::write(d.path().join("Saves/GBA/Emerald.sav"), b"savdata").unwrap();
+    std::fs::write(d.path().join("Saves/GBA/Emerald.srm"), b"savdata").unwrap();
     let saves = d.path().join("Saves/GBA");
     set_mode(&saves, 0o555);
     let unchanged = eject(

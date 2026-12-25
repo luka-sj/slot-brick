@@ -626,12 +626,27 @@ impl Session {
         let root = self.root.clone();
         let stem = stem.to_owned();
         let clean = self.app.starting_clean() || switched;
+        let stamp = slot_store::format_stamp(self.app.wall_secs());
         let player = self.app.link_player();
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
         let join = std::thread::Builder::new()
             .name("slot-open".into())
             .spawn(move || {
+                if let Err(e) = persist::adopt_sav(&root, platform, &stem) {
+                    eprintln!("slot: open: could not move the .sav to .srm: {e}");
+                }
+                if !clean {
+                    match persist::retire_stale_resume(&root, platform, core, &stem, &stamp) {
+                        Ok(Some(to)) => eprintln!(
+                            "slot: open: the save changed since the {} resume, moved it to {}",
+                            core.as_str(),
+                            to.display()
+                        ),
+                        Ok(None) => {}
+                        Err(e) => eprintln!("slot: open: could not check the resume: {e}"),
+                    }
+                }
                 let resume = match clean {
                     true => Ok(None),
                     false => persist::read_resume(&root, platform, core, &stem),

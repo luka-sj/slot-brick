@@ -1,7 +1,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use slot_store::{atomic_write, write_slot_state, Core, Platform, SlotState, StateRing};
+use slot_store::{atomic_write, sync_dir, write_slot_state, Core, Platform, SlotState, StateRing};
 
 pub trait Snapshot {
     fn state(&self) -> Option<Vec<u8>>;
@@ -37,6 +37,11 @@ pub fn flush(
     if let Some(sav) = sav {
         write_sav(root, platform, stem, sav)?;
     }
+    if state.is_some() {
+        if let Ok(mark) = sav_mark(root, platform, stem) {
+            StateRing::new(root, platform, core, stem).write_resume_mark(&mark)?;
+        }
+    }
     Ok(())
 }
 
@@ -57,32 +62,124 @@ pub fn eject(
 }
 
 pub fn write_sav(root: &Path, platform: Platform, stem: &str, sav: &[u8]) -> std::io::Result<bool> {
-    let path = sav_path(root, platform, stem);
-    if let Ok(Some(old)) = read_sav(root, platform, stem) {
-        if old == sav {
-            return Ok(false);
-        }
-    }
-    if let Some(dir) = path.parent() {
+    if let Some(dir) = sav_path(root, platform, stem).parent() {
         std::fs::create_dir_all(dir)?;
     }
-    atomic_write(&path, sav)?;
-    Ok(true)
+    if !shares_srm(platform) {
+        return write_changed(&sav_path(root, platform, stem), sav);
+    }
+    adopt_sav(root, platform, stem)?;
+    let (ram, clock) = split_clock(platform, sav);
+    let wrote = write_changed(&srm_path(root, platform, stem), ram)?;
+    Ok(write_clock(root, platform, stem, clock)? || wrote)
 }
 
 pub fn read_sav(root: &Path, platform: Platform, stem: &str) -> std::io::Result<Option<Vec<u8>>> {
-    let srm = crate::root::saves_dir(root)
-        .join(platform.dir_name())
-        .join(format!("{stem}.srm"));
-    for path in [sav_path(root, platform, stem), srm] {
-        match std::fs::read(&path) {
-            Ok(bytes) if bytes.starts_with(RZIP_MAGIC) => return unrzip(&bytes).map(Some),
-            Ok(bytes) => return Ok(Some(bytes)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
+    if let Some(sav) = read_file(&sav_path(root, platform, stem))? {
+        return Ok(Some(sav));
+    }
+    let Some(mut srm) = read_file(&srm_path(root, platform, stem))? else {
+        return Ok(None);
+    };
+    if has_clock(platform) && split_clock(platform, &srm).1.is_empty() {
+        if let Some(clock) = read_file(&rtc_path(root, platform, stem))? {
+            if CLOCKS.contains(&clock.len()) {
+                srm.extend_from_slice(&clock);
+            }
         }
     }
-    Ok(None)
+    Ok(Some(srm))
+}
+
+/// Moves a `.sav` into the `.srm` and `.rtc` RetroArch reads, keeping the files it replaces as
+/// `.old`. The `.sav` goes last, so an interrupted move starts over from it.
+pub fn adopt_sav(root: &Path, platform: Platform, stem: &str) -> std::io::Result<()> {
+    if !shares_srm(platform) {
+        return Ok(());
+    }
+    let sav = sav_path(root, platform, stem);
+    let Some(bytes) = read_file(&sav)? else {
+        return Ok(());
+    };
+    let modified = std::fs::metadata(&sav)?.modified()?;
+    let (ram, clock) = split_clock(platform, &bytes);
+    let srm = srm_path(root, platform, stem);
+    if srm.exists() && !matches!(read_file(&srm), Ok(Some(old)) if old == ram) {
+        std::fs::rename(&srm, free_old(&srm))?;
+    }
+    atomic_write(&srm, ram)?;
+    std::fs::File::options()
+        .write(true)
+        .open(&srm)?
+        .set_modified(modified)?;
+    write_clock(root, platform, stem, clock)?;
+    std::fs::rename(&sav, free_old(&sav))?;
+    sync_dir(&sav);
+    Ok(())
+}
+
+const CLOCKS: [usize; 3] = [8, 48, 80];
+const GB_RAMS: [usize; 6] = [0x200, 0x800, 0x2000, 0x8000, 0x1_0000, 0x2_0000];
+const CLOCK_DRIFT_SECS: u64 = 2;
+
+fn shares_srm(platform: Platform) -> bool {
+    matches!(platform, Platform::Gba | Platform::Gb | Platform::Gbc)
+}
+
+fn has_clock(platform: Platform) -> bool {
+    matches!(platform, Platform::Gb | Platform::Gbc)
+}
+
+fn split_clock(platform: Platform, sav: &[u8]) -> (&[u8], &[u8]) {
+    let ram = GB_RAMS
+        .into_iter()
+        .filter(|_| has_clock(platform))
+        .find(|ram| CLOCKS.iter().any(|clock| ram + clock == sav.len()));
+    sav.split_at(ram.unwrap_or(sav.len()))
+}
+
+fn write_clock(root: &Path, platform: Platform, stem: &str, clock: &[u8]) -> std::io::Result<bool> {
+    let Some(base) = slot_retro::rtc::start(clock) else {
+        return Ok(false);
+    };
+    let path = rtc_path(root, platform, stem);
+    let old = read_file(&path).ok().flatten();
+    if old
+        .and_then(|old| slot_retro::rtc::start(&old))
+        .is_some_and(|old| old.abs_diff(base) <= CLOCK_DRIFT_SECS)
+    {
+        return Ok(false);
+    }
+    atomic_write(&path, &base.to_le_bytes())?;
+    Ok(true)
+}
+
+fn write_changed(path: &Path, bytes: &[u8]) -> std::io::Result<bool> {
+    if matches!(read_file(path), Ok(Some(old)) if old == bytes) {
+        return Ok(false);
+    }
+    atomic_write(path, bytes)?;
+    Ok(true)
+}
+
+fn read_file(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) if bytes.starts_with(RZIP_MAGIC) => unrzip(&bytes).map(Some),
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn free_old(path: &Path) -> PathBuf {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    (1u32..)
+        .map(|n| match n {
+            1 => path.with_file_name(format!("{name}.old")),
+            _ => path.with_file_name(format!("{name}.old-{n}")),
+        })
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| path.with_file_name(format!("{name}.old")))
 }
 
 const RZIP_MAGIC: &[u8] = b"#RZIPv\x01#";
@@ -115,8 +212,62 @@ pub fn read_resume(
     StateRing::new(root, platform, core, stem).read_resume()
 }
 
+/// A flush writes the resume and the save within moments of each other, so without a mark a save
+/// has to be this much newer before it counts as written by a later session.
+const SAVED_SINCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Moves `core`'s resume aside when the battery save is no longer the one it was written with. A
+/// resume carries the save as it was, so loading it would put that save back over the newer file.
+pub fn retire_stale_resume(
+    root: &Path,
+    platform: Platform,
+    core: Core,
+    stem: &str,
+    stamp: &str,
+) -> std::io::Result<Option<PathBuf>> {
+    let ring = StateRing::new(root, platform, core, stem);
+    let stale = match ring.read_resume_mark()? {
+        Some(mark) => mark != sav_mark(root, platform, stem)?,
+        None => {
+            let saved = [
+                sav_path(root, platform, stem),
+                srm_path(root, platform, stem),
+            ]
+            .iter()
+            .find_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
+            matches!((ring.resume_modified(), saved), (Some(resume), Some(saved)) if saved > resume + SAVED_SINCE)
+        }
+    };
+    match stale {
+        true => ring.retire_resume(stamp),
+        false => Ok(None),
+    }
+}
+
+fn sav_mark(root: &Path, platform: Platform, stem: &str) -> std::io::Result<String> {
+    Ok(match read_sav(root, platform, stem)? {
+        Some(sav) => {
+            let ram = split_clock(platform, &sav).0;
+            format!("{} {:08x}", ram.len(), crc32fast::hash(ram))
+        }
+        None => "none".into(),
+    })
+}
+
 fn sav_path(root: &Path, platform: Platform, stem: &str) -> PathBuf {
+    save_file(root, platform, stem, "sav")
+}
+
+fn srm_path(root: &Path, platform: Platform, stem: &str) -> PathBuf {
+    save_file(root, platform, stem, "srm")
+}
+
+fn rtc_path(root: &Path, platform: Platform, stem: &str) -> PathBuf {
+    save_file(root, platform, stem, "rtc")
+}
+
+fn save_file(root: &Path, platform: Platform, stem: &str, ext: &str) -> PathBuf {
     crate::root::saves_dir(root)
         .join(platform.dir_name())
-        .join(format!("{stem}.sav"))
+        .join(format!("{stem}.{ext}"))
 }
