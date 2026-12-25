@@ -1,5 +1,20 @@
 # slot-brick changelog
 
+## [1.16.0.5]
+
+- Game Boy, Game Boy Color and GBA saves are now `.srm` files, the same as RetroArch's, so
+  Syncthing can keep one save in step between the Brick and devices that run RetroArch. Games
+  with a clock keep it beside the save in an `.rtc` file.
+- An existing `.sav` is turned into `.srm` when you open its game, and the original stays beside
+  it as `.sav.old`. A `.sav` you copy over later replaces the game's `.srm`, which is kept as
+  `.srm.old`.
+- When a save has changed since you last played, for example because it synced from another
+  device, the game starts from that save instead of the old resume point. The old resume point is
+  kept in the game's states folder as `resume-refused`.
+- Use the same ROM on every device you sync. A save only loads with the ROM it was made with.
+- Versions before 1.16.0.5 don't read `.srm` saves. If you go back to one, rename the game's
+  `.sav.old` to `.sav`; anything you saved since the update is only in the `.srm`.
+
 ## [1.16.0.4]
 
 - Syncthing now comes with slot-brick, to keep folders such as your saves in step with your
